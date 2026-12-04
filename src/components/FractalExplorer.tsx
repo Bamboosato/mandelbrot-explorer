@@ -1,7 +1,14 @@
 'use client';
 
-import { Eye, RotateCcw } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, Eye, RotateCcw } from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import ControlPanel from '@/components/ControlPanel';
 import FractalCanvas from '@/components/FractalCanvas';
 import JuliaPinOverlay, { type JuliaPinOverlayHandle } from '@/components/JuliaPinOverlay';
@@ -30,6 +37,17 @@ import {
   serializeStateToHash,
   type SharedFractalState,
 } from '@/utils/urlHash';
+import {
+  type BoundaryWanderState,
+  createBoundaryWanderState,
+  DEFAULT_WANDER_SPEED,
+  stepBoundaryWander,
+} from '@/utils/boundaryWander';
+import { tryMobileSharePng, tryMobileShareUrl } from '@/utils/mobileShare';
+
+const DEFAULT_SPLIT_RATIO = 50;
+const MIN_SPLIT_RATIO = 20;
+const MAX_SPLIT_RATIO = 80;
 
 interface HudState {
   mandelRe: number;
@@ -61,6 +79,13 @@ function formatJuliaC(re: number, im: number): string {
   const imAbs = Math.abs(im).toFixed(4);
   const imSign = im >= 0 ? '+' : '-';
   return `${reStr} ${imSign} ${imAbs}i`;
+}
+
+function formatCompactJuliaC(re: number, im: number): string {
+  const reStr = re.toFixed(2);
+  const imAbs = Math.abs(im).toFixed(2);
+  const imSign = im >= 0 ? '+' : '-';
+  return `${reStr}${imSign}${imAbs}i`;
 }
 
 function formatMagnification(mag: number): string {
@@ -98,10 +123,17 @@ function triggerDownloadFromDataUrl(dataUrl: string, filename: string) {
 }
 
 export default function FractalExplorer() {
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const splitSeparatorRef = useRef<HTMLDivElement | null>(null);
+  const splitPointerIdRef = useRef<number | null>(null);
   const mandelContainerRef = useRef<HTMLDivElement | null>(null);
   const mandelCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const juliaCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const pinOverlayRef = useRef<JuliaPinOverlayHandle | null>(null);
+
+  const [splitRatio, setSplitRatio] = useState<number>(DEFAULT_SPLIT_RATIO);
+  const splitRatioRef = useRef<number>(DEFAULT_SPLIT_RATIO);
+  const [isResizingSplit, setIsResizingSplit] = useState(false);
 
   const [autoIter, setAutoIter] = useState(true);
   const [manualMaxIter, setManualMaxIter] = useState(500);
@@ -119,9 +151,18 @@ export default function FractalExplorer() {
   const juliaVisibleRef = useRef(true);
   const [juliaHoverMode, setJuliaHoverMode] = useState(false);
   const hoverEnabledRef = useRef<boolean>(false);
+  const [autoWander, setAutoWander] = useState(false);
+  const autoWanderRef = useRef(false);
+  const [wanderSpeed, setWanderSpeed] = useState(DEFAULT_WANDER_SPEED);
+  const wanderSpeedRef = useRef(DEFAULT_WANDER_SPEED);
+  const wanderStateRef = useRef<BoundaryWanderState>(
+    createBoundaryWanderState(DEFAULT_JULIA_C),
+  );
 
   const [panelOpen, setPanelOpen] = useState(false);
   const [uiVisible, setUiVisible] = useState(true);
+  const [mandelHudExpanded, setMandelHudExpanded] = useState(false);
+  const [juliaHudExpanded, setJuliaHudExpanded] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const mandelViewportRef = useRef<ViewportState>({ ...DEFAULT_MANDELBROT_VIEWPORT });
@@ -257,6 +298,11 @@ export default function FractalExplorer() {
       const parsed = parseStateFromHash(hash);
       if (!parsed) {
         return;
+      }
+
+      if (autoWanderRef.current) {
+        autoWanderRef.current = false;
+        setAutoWander(false);
       }
 
       if (parsed.mandelViewport) {
@@ -441,6 +487,10 @@ export default function FractalExplorer() {
 
   const handleSelectJuliaPreset = useCallback(
     (preset: JuliaPreset) => {
+      if (autoWanderRef.current) {
+        autoWanderRef.current = false;
+        setAutoWander(false);
+      }
       juliaCRef.current = { ...preset.c };
       juliaConfigRef.current.juliaC = { ...preset.c };
       juliaViewportRef.current = { ...DEFAULT_JULIA_VIEWPORT };
@@ -531,10 +581,61 @@ export default function FractalExplorer() {
     [scheduleHashSync, syncHudNow],
   );
 
+  const stopAutoWander = useCallback(
+    (syncHash = true) => {
+      if (!autoWanderRef.current) {
+        return;
+      }
+      autoWanderRef.current = false;
+      setAutoWander(false);
+      syncHudNow();
+      if (syncHash) {
+        scheduleHashSync();
+      }
+    },
+    [scheduleHashSync, syncHudNow],
+  );
+
+  const handleSelectJuliaPoint = useCallback(
+    (nextC: ComplexPoint) => {
+      stopAutoWander(false);
+      handleJuliaCChange(nextC);
+    },
+    [handleJuliaCChange, stopAutoWander],
+  );
+
+  const toggleAutoWander = useCallback(() => {
+    if (autoWanderRef.current) {
+      stopAutoWander(true);
+      return;
+    }
+
+    if (!juliaVisibleRef.current) {
+      juliaVisibleRef.current = true;
+      setJuliaVisible(true);
+    }
+    if (hoverEnabledRef.current) {
+      hoverEnabledRef.current = false;
+      setJuliaHoverMode(false);
+    }
+    wanderStateRef.current = createBoundaryWanderState(juliaCRef.current);
+    autoWanderRef.current = true;
+    setAutoWander(true);
+  }, [stopAutoWander]);
+
+  const handleChangeWanderSpeed = useCallback((speed: number) => {
+    wanderSpeedRef.current = speed;
+    setWanderSpeed(speed);
+  }, []);
+
   const toggleJuliaVisible = useCallback(() => {
     setJuliaVisible((prev) => {
       const next = !prev;
       juliaVisibleRef.current = next;
+      if (!next && autoWanderRef.current) {
+        autoWanderRef.current = false;
+        setAutoWander(false);
+      }
       scheduleHashSync();
       return next;
     });
@@ -544,9 +645,14 @@ export default function FractalExplorer() {
     setJuliaHoverMode((prev) => {
       const next = !prev;
       hoverEnabledRef.current = next;
+      if (next && autoWanderRef.current) {
+        autoWanderRef.current = false;
+        setAutoWander(false);
+        scheduleHashSync();
+      }
       return next;
     });
-  }, []);
+  }, [scheduleHashSync]);
 
   const toggleUiVisible = useCallback(() => {
     setUiVisible((prev) => !prev);
@@ -621,8 +727,16 @@ export default function FractalExplorer() {
     }
 
     if (typeof exportCanvas.toBlob === 'function') {
-      exportCanvas.toBlob((blob) => {
+      exportCanvas.toBlob(async (blob) => {
         if (blob) {
+          const shareResult = await tryMobileSharePng(blob, filename);
+          if (shareResult === 'shared') {
+            showToast('PNG画像を共有しました');
+            return;
+          }
+          if (shareResult === 'aborted') {
+            return;
+          }
           triggerDownloadFromBlob(blob, filename);
         } else {
           triggerDownloadFromDataUrl(exportCanvas.toDataURL('image/png'), filename);
@@ -641,6 +755,15 @@ export default function FractalExplorer() {
       window.history.replaceState(null, '', nextHash);
     }
     const shareUrl = `${window.location.origin}${window.location.pathname}${nextHash}`;
+
+    const shareResult = await tryMobileShareUrl(shareUrl);
+    if (shareResult === 'shared') {
+      showToast('共有しました');
+      return;
+    }
+    if (shareResult === 'aborted') {
+      return;
+    }
 
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -695,6 +818,55 @@ export default function FractalExplorer() {
   }, [juliaHoverMode]);
 
   useEffect(() => {
+    if (!autoWander) {
+      return;
+    }
+
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const tick = (now: number) => {
+      if (!autoWanderRef.current) {
+        return;
+      }
+      rafId = window.requestAnimationFrame(tick);
+
+      if (document.hidden) {
+        lastTime = now;
+        return;
+      }
+
+      const dtSeconds = (now - lastTime) / 1000;
+      lastTime = now;
+
+      const rect = mandelContainerRef.current?.getBoundingClientRect();
+      const aspect = rect && rect.height > 0 ? rect.width / rect.height : 1;
+      const effectiveIter = getEffectiveIter(mandelViewportRef.current.scale);
+
+      const nextC = stepBoundaryWander(
+        wanderStateRef.current,
+        juliaCRef.current,
+        mandelViewportRef.current,
+        aspect,
+        effectiveIter,
+        dtSeconds,
+        wanderSpeedRef.current,
+      );
+
+      juliaCRef.current = nextC;
+      juliaConfigRef.current.juliaC = nextC;
+      juliaDirtyRef.current = true;
+      pinOverlayRef.current?.syncPosition();
+      scheduleHudSync();
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [autoWander, getEffectiveIter, scheduleHudSync]);
+
+  useEffect(() => {
     const rafId = window.requestAnimationFrame(() => {
       mandelDirtyRef.current = true;
       juliaDirtyRef.current = true;
@@ -703,7 +875,7 @@ export default function FractalExplorer() {
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [juliaVisible]);
+  }, [juliaVisible, uiVisible]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -718,7 +890,9 @@ export default function FractalExplorer() {
         return;
       }
 
-      if (event.key === 'r' || event.key === 'R') {
+      if (event.key === 'a' || event.key === 'A') {
+        toggleAutoWander();
+      } else if (event.key === 'r' || event.key === 'R') {
         handleResetMandelbrot();
       } else if (event.key === 'j' || event.key === 'J') {
         toggleJuliaVisible();
@@ -757,20 +931,119 @@ export default function FractalExplorer() {
     handleExportPng,
     handleResetMandelbrot,
     handleZoomByFactor,
+    toggleAutoWander,
     toggleJuliaVisible,
     toggleUiVisible,
   ]);
 
+  const applySplitRatioToDom = useCallback((ratio: number) => {
+    splitRatioRef.current = ratio;
+    const container = splitContainerRef.current;
+    if (container) {
+      container.style.setProperty('--mandel-split', `${ratio}%`);
+    }
+    const separator = splitSeparatorRef.current;
+    if (separator) {
+      separator.setAttribute('aria-valuenow', String(Math.round(ratio)));
+    }
+  }, []);
+
+  useEffect(() => {
+    applySplitRatioToDom(splitRatio);
+  }, [applySplitRatioToDom, juliaVisible, splitRatio]);
+
+  const updateSplitFromClientX = useCallback(
+    (clientX: number) => {
+      const container = splitContainerRef.current;
+      if (!container) {
+        return;
+      }
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) {
+        return;
+      }
+      const rawRatio = ((clientX - rect.left) / rect.width) * 100;
+      const clamped = Math.min(MAX_SPLIT_RATIO, Math.max(MIN_SPLIT_RATIO, rawRatio));
+      applySplitRatioToDom(clamped);
+    },
+    [applySplitRatioToDom],
+  );
+
+  const handleSplitPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      splitPointerIdRef.current = event.pointerId;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setIsResizingSplit(true);
+      updateSplitFromClientX(event.clientX);
+    },
+    [updateSplitFromClientX],
+  );
+
+  const handleSplitPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (splitPointerIdRef.current !== event.pointerId) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      updateSplitFromClientX(event.clientX);
+    },
+    [updateSplitFromClientX],
+  );
+
+  const handleSplitPointerEnd = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (splitPointerIdRef.current !== event.pointerId) {
+      return;
+    }
+    event.stopPropagation();
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    splitPointerIdRef.current = null;
+    setSplitRatio(splitRatioRef.current);
+    setIsResizingSplit(false);
+  }, []);
+
+  const handleSplitKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      event.stopPropagation();
+      setSplitRatio((prev) => Math.max(MIN_SPLIT_RATIO, prev - 2));
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      event.stopPropagation();
+      setSplitRatio((prev) => Math.min(MAX_SPLIT_RATIO, prev + 2));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      event.stopPropagation();
+      setSplitRatio(MIN_SPLIT_RATIO);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      event.stopPropagation();
+      setSplitRatio(MAX_SPLIT_RATIO);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      setSplitRatio(DEFAULT_SPLIT_RATIO);
+    }
+  }, []);
+
+  const layoutTrigger = `${juliaVisible}-${uiVisible}`;
+
   return (
-    <main className="relative h-dvh w-dvw overflow-hidden bg-zinc-950">
+    <main className="app-viewport flex flex-col bg-zinc-950 md:block">
       {uiVisible ? (
         <>
           <TopToolbar
             juliaVisible={juliaVisible}
             juliaHoverMode={juliaHoverMode}
+            autoWander={autoWander}
             panelOpen={panelOpen}
             onToggleJuliaVisible={toggleJuliaVisible}
             onToggleHoverMode={toggleHoverMode}
+            onToggleAutoWander={toggleAutoWander}
             onResetMandelbrot={handleResetMandelbrot}
             onExportPng={handleExportPng}
             onShareUrl={handleCopyShareUrl}
@@ -787,6 +1060,8 @@ export default function FractalExplorer() {
             autoIter={autoIter}
             effectiveMandelIter={hud.mandelIter}
             manualMaxIter={manualMaxIter}
+            autoWander={autoWander}
+            wanderSpeed={wanderSpeed}
             onSelectMandelbrotPreset={handleSelectMandelbrotPreset}
             onSelectJuliaPreset={handleSelectJuliaPreset}
             onToggleSyncPalette={handleToggleSyncPalette}
@@ -794,6 +1069,8 @@ export default function FractalExplorer() {
             onSelectJuliaPalette={handleSelectJuliaPalette}
             onToggleAutoIter={handleToggleAutoIter}
             onChangeManualIter={handleChangeManualIter}
+            onToggleAutoWander={toggleAutoWander}
+            onChangeWanderSpeed={handleChangeWanderSpeed}
           />
         </>
       ) : (
@@ -801,7 +1078,7 @@ export default function FractalExplorer() {
           type="button"
           onClick={() => setUiVisible(true)}
           title="UIを表示 (H)"
-          className="fixed right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-xl border border-zinc-800/80 bg-zinc-950/75 px-3 py-1.5 text-xs font-medium text-zinc-200 opacity-45 shadow-lg backdrop-blur-md transition hover:opacity-100 focus-visible:opacity-100 sm:right-4 sm:top-4"
+          className="safe-ui-restore fixed z-20 inline-flex items-center gap-1.5 rounded-xl border border-zinc-800/80 bg-zinc-950/75 px-3 py-1.5 text-xs font-medium text-zinc-200 opacity-45 shadow-lg backdrop-blur-md transition hover:opacity-100 focus-visible:opacity-100"
         >
           <Eye className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
           <span>UI表示 (H)</span>
@@ -811,13 +1088,16 @@ export default function FractalExplorer() {
       <Toast message={toast?.message ?? null} variant={toast?.variant} />
 
       {/* Split viewport container (side-by-side on md+, stacked on mobile) */}
-      <div className="flex h-full w-full flex-col md:flex-row">
+      <div
+        ref={splitContainerRef}
+        className="flex min-h-0 w-full flex-1 flex-col md:h-full md:flex-row"
+      >
         {/* Mandelbrot Pane */}
         <section
           ref={mandelContainerRef}
           aria-label="マンデルブロ集合ビュー"
           className={`relative min-h-0 min-w-0 flex-1 overflow-hidden ${
-            juliaVisible ? 'border-b border-zinc-800 md:border-b-0 md:border-r' : ''
+            juliaVisible ? 'mandel-split-pane border-b border-zinc-800 md:border-b-0' : ''
           }`}
         >
           <FractalCanvas
@@ -827,15 +1107,15 @@ export default function FractalExplorer() {
             renderConfigRef={mandelConfigRef}
             onViewportMutate={handleMandelViewportMutate}
             onInteractionStart={cancelPresetAnimation}
-            onSelectPoint={juliaVisible ? handleJuliaCChange : undefined}
+            onSelectPoint={juliaVisible ? handleSelectJuliaPoint : undefined}
             onHoverPoint={juliaVisible ? handleJuliaCChange : undefined}
             hoverEnabledRef={hoverEnabledRef}
-            layoutTrigger={juliaVisible}
+            layoutTrigger={layoutTrigger}
             cursorMode={juliaVisible && juliaHoverMode ? 'crosshair' : 'grab'}
             ariaLabel="マンデルブロ集合キャンバス"
           />
 
-          {juliaVisible && uiVisible && (
+          {juliaVisible && (
             <JuliaPinOverlay
               ref={pinOverlayRef}
               containerRef={mandelContainerRef}
@@ -843,15 +1123,71 @@ export default function FractalExplorer() {
               juliaCRef={juliaCRef}
               onJuliaCChange={handleJuliaCChange}
               hoverMode={juliaHoverMode}
+              autoWander={autoWander}
+              onDragStart={() => stopAutoWander(true)}
             />
           )}
 
           {uiVisible && (
             <aside
               aria-label="マンデルブロ座標情報"
-              className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 z-10 flex items-end sm:bottom-3.5 sm:left-3.5 sm:right-auto"
+              className={`safe-mandel-hud pointer-events-none absolute z-10 flex items-end ${
+                juliaVisible ? 'safe-mandel-hud--split' : ''
+              }`}
             >
-              <div className="pointer-events-auto flex max-w-full flex-col gap-1 rounded-xl border border-zinc-800/90 bg-zinc-950/85 px-3 py-2 shadow-lg backdrop-blur-md">
+              {/* Mobile compact expandable pill */}
+              <div className="pointer-events-auto flex max-w-full flex-col rounded-xl border border-zinc-800/85 bg-zinc-950/75 px-2 py-1 shadow-lg backdrop-blur-md md:hidden">
+                {mandelHudExpanded && (
+                  <div className="mb-1.5 space-y-0.5 border-b border-zinc-800/70 pb-1.5 font-mono text-[10px] text-zinc-300">
+                    <div>
+                      <span className="text-zinc-500">Re </span>
+                      {formatCoord(hud.mandelRe, hud.mandelMag)}
+                    </div>
+                    <div>
+                      <span className="text-zinc-500">Im </span>
+                      {formatCoord(hud.mandelIm, hud.mandelMag)}
+                    </div>
+                    <div className="text-zinc-400">
+                      Iter <strong className="font-semibold text-zinc-200">{hud.mandelIter}</strong>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMandelHudExpanded((prev) => !prev)}
+                    aria-expanded={mandelHudExpanded}
+                    aria-label="マンデルブロ詳細座標を切替"
+                    className="inline-flex min-w-0 items-center gap-1.5 rounded-md py-0.5 text-left transition hover:text-zinc-100"
+                  >
+                    <span className="rounded border border-sky-400/30 bg-sky-400/10 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-sky-400">
+                      Mandelbrot
+                    </span>
+                    <span className="truncate font-mono text-[11px] font-semibold text-sky-400">
+                      {formatMagnification(hud.mandelMag)}
+                    </span>
+                    {mandelHudExpanded ? (
+                      <ChevronDown className="h-3 w-3 shrink-0 text-zinc-400" aria-hidden="true" />
+                    ) : (
+                      <ChevronUp className="h-3 w-3 shrink-0 text-zinc-400" aria-hidden="true" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetMandelbrot}
+                    aria-label="マンデルブロ集合をリセット"
+                    title="マンデルブロ集合を全体表示にリセット (R)"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 transition hover:border-sky-400/50 hover:text-sky-300 active:scale-95"
+                  >
+                    <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                    <span>Reset</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Desktop full card */}
+              <div className="pointer-events-auto hidden max-w-full flex-col gap-1 rounded-xl border border-zinc-800/90 bg-zinc-950/85 px-3 py-2 shadow-lg backdrop-blur-md md:flex">
                 <div className="flex items-center justify-between gap-3">
                   <span className="rounded border border-sky-400/30 bg-sky-400/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-sky-400">
                     Mandelbrot
@@ -892,6 +1228,41 @@ export default function FractalExplorer() {
           )}
         </section>
 
+        {/* PC-only resizable divider handle */}
+        {juliaVisible && (
+          <div
+            ref={splitSeparatorRef}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="マンデルブロ集合とジュリア集合の表示比率を調整"
+            aria-valuenow={Math.round(splitRatio)}
+            aria-valuemin={MIN_SPLIT_RATIO}
+            aria-valuemax={MAX_SPLIT_RATIO}
+            tabIndex={0}
+            title="ドラッグで左右比率を調整（ダブルクリックで50:50に戻す）"
+            onPointerDown={handleSplitPointerDown}
+            onPointerMove={handleSplitPointerMove}
+            onPointerUp={handleSplitPointerEnd}
+            onPointerCancel={handleSplitPointerEnd}
+            onDoubleClick={() => setSplitRatio(DEFAULT_SPLIT_RATIO)}
+            onKeyDown={handleSplitKeyDown}
+            className={`relative z-20 hidden w-px shrink-0 cursor-col-resize touch-none select-none items-center justify-center transition-colors focus:outline-none md:flex ${
+              isResizingSplit ? 'bg-sky-400' : 'bg-zinc-800 hover:bg-sky-400/80 focus-visible:bg-sky-400'
+            }`}
+          >
+            <span className="group absolute inset-y-0 -left-1.5 -right-1.5 flex items-center justify-center">
+              <span
+                aria-hidden="true"
+                className={`h-10 w-1 rounded-full transition-colors ${
+                  isResizingSplit
+                    ? 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]'
+                    : 'bg-zinc-600/80 group-hover:bg-sky-400'
+                }`}
+              />
+            </span>
+          </div>
+        )}
+
         {/* Julia Pane */}
         {juliaVisible && (
           <section
@@ -904,16 +1275,78 @@ export default function FractalExplorer() {
               dirtyRef={juliaDirtyRef}
               renderConfigRef={juliaConfigRef}
               onViewportMutate={handleJuliaViewportMutate}
-              layoutTrigger={juliaVisible}
+              layoutTrigger={layoutTrigger}
               ariaLabel="ジュリア集合キャンバス"
             />
 
             {uiVisible && (
               <aside
                 aria-label="ジュリア集合情報"
-                className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 z-10 flex items-end sm:bottom-3.5 sm:left-3.5 sm:right-auto"
+                className="safe-julia-hud pointer-events-none absolute z-10 flex items-end"
               >
-                <div className="pointer-events-auto flex max-w-full flex-col gap-1 rounded-xl border border-zinc-800/90 bg-zinc-950/85 px-3 py-2 shadow-lg backdrop-blur-md">
+                {/* Mobile compact expandable pill */}
+                <div className="pointer-events-auto flex max-w-full flex-col rounded-xl border border-zinc-800/85 bg-zinc-950/75 px-2 py-1 shadow-lg backdrop-blur-md md:hidden">
+                  {juliaHudExpanded && (
+                    <div className="mb-1.5 space-y-0.5 border-b border-zinc-800/70 pb-1.5 font-mono text-[10px] text-zinc-300">
+                      <div>
+                        <span className="text-zinc-500">c = </span>
+                        <span className="text-amber-300">
+                          {formatJuliaC(hud.juliaCRe, hud.juliaCIm)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 text-zinc-400">
+                        <span>
+                          Zoom{' '}
+                          <strong className="font-semibold text-amber-400">
+                            {formatMagnification(hud.juliaMag)}
+                          </strong>
+                        </span>
+                        <span>
+                          Iter <strong className="font-semibold text-zinc-200">{hud.juliaIter}</strong>
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setJuliaHudExpanded((prev) => !prev)}
+                      aria-expanded={juliaHudExpanded}
+                      aria-label="ジュリア詳細情報を切替"
+                      className="inline-flex min-w-0 items-center gap-1.5 rounded-md py-0.5 text-left transition hover:text-zinc-100"
+                    >
+                      <span className="rounded border border-amber-400/30 bg-amber-400/10 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-400">
+                        Julia
+                      </span>
+                      <span className="truncate font-mono text-[11px] text-amber-300">
+                        {formatCompactJuliaC(hud.juliaCRe, hud.juliaCIm)}
+                        <span className="text-zinc-500"> · </span>
+                        <strong className="font-semibold text-amber-400">
+                          {formatMagnification(hud.juliaMag)}
+                        </strong>
+                      </span>
+                      {juliaHudExpanded ? (
+                        <ChevronDown className="h-3 w-3 shrink-0 text-zinc-400" aria-hidden="true" />
+                      ) : (
+                        <ChevronUp className="h-3 w-3 shrink-0 text-zinc-400" aria-hidden="true" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetJulia}
+                      aria-label="ジュリア集合をリセット"
+                      title="ジュリア集合の視点をリセット"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-900/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 transition hover:border-amber-400/50 hover:text-amber-300 active:scale-95"
+                    >
+                      <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                      <span>Reset</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Desktop full card */}
+                <div className="pointer-events-auto hidden max-w-full flex-col gap-1 rounded-xl border border-zinc-800/90 bg-zinc-950/85 px-3 py-2 shadow-lg backdrop-blur-md md:flex">
                   <div className="flex items-center justify-between gap-3">
                     <span className="rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-400">
                       Julia Set

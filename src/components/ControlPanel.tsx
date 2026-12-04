@@ -1,10 +1,11 @@
 'use client';
 
-import { Compass, Keyboard, Layers, Palette, Sparkles, X } from 'lucide-react';
+import { Compass, Keyboard, Layers, Orbit, Palette, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
 import { getPaletteGradientCss, PALETTES } from '@/constants/palettes';
 import { JULIA_PRESETS, MANDELBROT_PRESETS } from '@/constants/presets';
 import type { JuliaPreset, MandelbrotPreset } from '@/types/fractal';
+import { MAX_WANDER_SPEED, MIN_WANDER_SPEED } from '@/utils/boundaryWander';
 
 interface ControlPanelProps {
   open: boolean;
@@ -15,6 +16,8 @@ interface ControlPanelProps {
   autoIter: boolean;
   effectiveMandelIter: number;
   manualMaxIter: number;
+  autoWander: boolean;
+  wanderSpeed: number;
   onSelectMandelbrotPreset: (preset: MandelbrotPreset) => void;
   onSelectJuliaPreset: (preset: JuliaPreset) => void;
   onToggleSyncPalette: () => void;
@@ -22,6 +25,8 @@ interface ControlPanelProps {
   onSelectJuliaPalette: (index: number) => void;
   onToggleAutoIter: () => void;
   onChangeManualIter: (value: number) => void;
+  onToggleAutoWander: () => void;
+  onChangeWanderSpeed: (speed: number) => void;
 }
 
 export default function ControlPanel({
@@ -33,6 +38,8 @@ export default function ControlPanel({
   autoIter,
   effectiveMandelIter,
   manualMaxIter,
+  autoWander,
+  wanderSpeed,
   onSelectMandelbrotPreset,
   onSelectJuliaPreset,
   onToggleSyncPalette,
@@ -40,6 +47,8 @@ export default function ControlPanel({
   onSelectJuliaPalette,
   onToggleAutoIter,
   onChangeManualIter,
+  onToggleAutoWander,
+  onChangeWanderSpeed,
 }: ControlPanelProps) {
   const [paletteTarget, setPaletteTarget] = useState<'mandelbrot' | 'julia'>('mandelbrot');
 
@@ -67,7 +76,7 @@ export default function ControlPanel({
     <aside
       id="fractal-control-panel"
       aria-label="探索・描画設定パネル"
-      className="fixed inset-x-3 top-16 z-20 flex max-h-[calc(100dvh-5rem)] flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-950/85 shadow-2xl backdrop-blur-md md:inset-x-auto md:right-4 md:w-80"
+      className="safe-control-panel fixed z-20 flex flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-950/85 shadow-2xl backdrop-blur-md md:w-80"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-3">
@@ -298,6 +307,68 @@ export default function ControlPanel({
           </div>
         </section>
 
+        {/* Boundary Auto-Wander */}
+        <section aria-labelledby="section-auto-wander">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Orbit className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+              <h2 id="section-auto-wander" className="text-xs font-semibold text-zinc-200">
+                境界自動探索
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoWander}
+              onClick={onToggleAutoWander}
+              className="inline-flex items-center gap-1.5 text-[11px] text-zinc-300"
+            >
+              <span>{autoWander ? 'ON' : 'OFF'}</span>
+              <span
+                className={`relative inline-flex h-4 w-7 items-center rounded-full transition ${
+                  autoWander ? 'bg-amber-500' : 'bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3 w-3 transform rounded-full bg-white transition ${
+                    autoWander ? 'translate-x-3.5' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/60 p-3">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <label htmlFor="wander-speed-slider" className="text-zinc-400">
+                移動速度
+              </label>
+              <span className="font-mono font-semibold text-amber-300">
+                {wanderSpeed.toFixed(2)}×
+              </span>
+            </div>
+            <input
+              id="wander-speed-slider"
+              type="range"
+              min={MIN_WANDER_SPEED}
+              max={MAX_WANDER_SPEED}
+              step={0.05}
+              value={wanderSpeed}
+              onChange={(e) => onChangeWanderSpeed(Number(e.target.value))}
+              className="fractal-range w-full"
+            />
+            <div className="mt-1 flex justify-between text-[10px] text-zinc-500">
+              <span>ゆっくり</span>
+              <span>標準</span>
+              <span>速め</span>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">
+              現在見えているマンデルブロ境界を自動追跡します
+            </p>
+          </div>
+        </section>
+
         {/* Keyboard Shortcuts */}
         <section aria-labelledby="section-shortcuts">
           <div className="mb-2 flex items-center gap-1.5">
@@ -307,6 +378,12 @@ export default function ControlPanel({
             </h2>
           </div>
           <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-xl border border-zinc-800/80 bg-zinc-900/60 p-3 text-[11px] text-zinc-400">
+            <div className="flex items-center justify-between gap-2">
+              <span>自動探索</span>
+              <kbd className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
+                A
+              </kbd>
+            </div>
             <div className="flex items-center justify-between gap-2">
               <span>リセット</span>
               <kbd className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
@@ -331,7 +408,7 @@ export default function ControlPanel({
                 H
               </kbd>
             </div>
-            <div className="col-span-2 flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <span>拡大 / 縮小</span>
               <span className="flex items-center gap-1">
                 <kbd className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">

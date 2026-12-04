@@ -5,6 +5,13 @@
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
 html,
 body {
   color-scheme: only dark;
@@ -13,11 +20,174 @@ body {
   overscroll-behavior: none;
   margin: 0;
   padding: 0;
+  width: 100%;
+  min-height: calc(100% + var(--safe-top));
+  min-height: calc(100vh + var(--safe-top));
+  min-height: calc(100dvh + var(--safe-top));
   overflow: hidden;
+}
+
+.app-viewport {
+  position: relative;
+  width: 100%;
+  width: 100dvw;
+  height: calc(100vh + var(--safe-top));
+  height: calc(100dvh + var(--safe-top));
+  min-height: calc(100vh + var(--safe-top));
+  min-height: calc(100dvh + var(--safe-top));
+  overflow: hidden;
+}
+
+.safe-toolbar {
+  padding-top: calc(0.45rem + var(--safe-top));
+  padding-bottom: 0.45rem;
+  padding-left: calc(0.75rem + var(--safe-left));
+  padding-right: calc(0.75rem + var(--safe-right));
+}
+
+.safe-control-panel {
+  top: calc(3.5rem + var(--safe-top));
+  left: calc(0.75rem + var(--safe-left));
+  right: calc(0.75rem + var(--safe-right));
+  max-height: calc(100dvh - 4.25rem - var(--safe-top) - var(--safe-bottom));
+}
+
+.safe-toast {
+  top: calc(3.5rem + var(--safe-top));
+}
+
+.safe-ui-restore {
+  top: calc(0.75rem + var(--safe-top));
+  right: calc(0.75rem + var(--safe-right));
+}
+
+.safe-mandel-hud {
+  bottom: calc(0.5rem + max(var(--safe-bottom), var(--safe-top)));
+  left: calc(0.5rem + var(--safe-left));
+  max-width: calc(100% - 1rem - var(--safe-left) - var(--safe-right));
+}
+
+.safe-mandel-hud--split {
+  bottom: 0.5rem;
+}
+
+.safe-julia-hud {
+  bottom: calc(0.5rem + max(var(--safe-bottom), var(--safe-top)));
+  left: calc(0.5rem + var(--safe-left));
+  max-width: calc(100% - 1rem - var(--safe-left) - var(--safe-right));
+}
+
+@media (min-width: 640px) {
+  .safe-ui-restore {
+    top: calc(1rem + var(--safe-top));
+    right: calc(1rem + var(--safe-right));
+  }
+}
+
+@media (min-width: 768px) {
+  .safe-toolbar {
+    padding: 0;
+    top: calc(1rem + var(--safe-top));
+    left: calc(1rem + var(--safe-left));
+    right: calc(1rem + var(--safe-right));
+  }
+
+  .safe-control-panel {
+    top: calc(4rem + var(--safe-top));
+    left: auto;
+    right: calc(1rem + var(--safe-right));
+    max-height: calc(100dvh - 5rem - var(--safe-top) - var(--safe-bottom));
+  }
+
+  .safe-toast {
+    top: calc(4rem + var(--safe-top));
+  }
+
+  .safe-mandel-hud {
+    bottom: calc(0.875rem + max(var(--safe-bottom), var(--safe-top)));
+    left: calc(0.875rem + var(--safe-left));
+    right: auto;
+    max-width: none;
+  }
+
+  .safe-mandel-hud--split {
+    bottom: calc(0.875rem + max(var(--safe-bottom), var(--safe-top)));
+  }
+
+  .safe-julia-hud {
+    bottom: calc(0.875rem + max(var(--safe-bottom), var(--safe-top)));
+    left: calc(0.875rem + var(--safe-left));
+    right: auto;
+    max-width: none;
+  }
+
+  .mandel-split-pane {
+    flex: 0 0 var(--mandel-split, 50%);
+  }
 }
 
 .fractal-scroll {
   scrollbar-color: #71717a #18181b;
+}
+
+/* Overflow popup menu ("その他アクション") */
+[popover]:has(> [focusgroup~="menu"]) {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: visible;
+}
+
+@supports (position-area: block-end) {
+  [popover]:has(> [focusgroup~="menu"]) {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    inset: auto;
+    margin-top: 0.5rem;
+  }
+}
+
+@supports not (position-area: block-end) {
+  [popover]:has(> [focusgroup~="menu"]) {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+  }
+}
+
+@supports not selector(:popover-open) {
+  [popover].more-actions-popover:not(.\:popover-open):not([data-fallback-open="true"]) {
+    display: none;
+  }
+}
+
+.more-actions-popover[data-fallback-open="true"] {
+  display: block;
+}
+
+[focusgroup~="menu"] .menu-hint {
+  margin-inline-start: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [popover]:has(> [focusgroup~="menu"]) {
+    opacity: 0;
+    translate: 0 -0.25rem;
+    transition: opacity, translate, display, overlay;
+    transition-duration: 0.15s;
+    transition-behavior: allow-discrete;
+  }
+
+  [popover]:has(> [focusgroup~="menu"]):popover-open {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: 0.1s;
+    @starting-style {
+      opacity: 0;
+      translate: 0 -0.25rem;
+    }
+  }
 }
 
 .fractal-range {

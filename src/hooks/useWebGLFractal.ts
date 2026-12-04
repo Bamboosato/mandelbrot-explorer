@@ -185,6 +185,55 @@ export function useWebGLFractal({
       }
     };
 
+    const drawFrame = () => {
+      if (contextLost || !resources) {
+        return;
+      }
+
+      const width = canvas.width;
+      const height = canvas.height;
+      if (width <= 0 || height <= 0) {
+        return;
+      }
+
+      dirtyRef.current = false;
+
+      const viewport = viewportRef.current;
+      const config = renderConfigRef.current;
+      const palette = PALETTES[config.paletteIndex] ?? PALETTES[0];
+
+      const [cReHi, cReLo] = splitDouble(viewport.centerRe);
+      const [cImHi, cImLo] = splitDouble(viewport.centerIm);
+      const pixelSize = (2.0 * viewport.scale) / height;
+      const [psHi, psLo] = splitDouble(pixelSize);
+      const [jReHi, jReLo] = splitDouble(config.juliaC.re);
+      const [jImHi, jImLo] = splitDouble(config.juliaC.im);
+
+      const { program, uniforms } = resources;
+      gl.useProgram(program);
+      gl.viewport(0, 0, width, height);
+
+      gl.uniform2f(uniforms.resolution, width, height);
+      gl.uniform2f(uniforms.centerRe, cReHi, cReLo);
+      gl.uniform2f(uniforms.centerIm, cImHi, cImLo);
+      gl.uniform2f(uniforms.pixelSize, psHi, psLo);
+      gl.uniform2f(uniforms.juliaRe, jReHi, jReLo);
+      gl.uniform2f(uniforms.juliaIm, jImHi, jImLo);
+      gl.uniform1i(uniforms.mode, config.mode === 'julia' ? 1 : 0);
+      gl.uniform1i(
+        uniforms.maxIter,
+        Math.min(MAX_ITER_LIMIT, Math.max(10, Math.round(config.maxIter))),
+      );
+      gl.uniform1f(uniforms.one, 1.0);
+
+      gl.uniform3f(uniforms.palA, palette.a[0], palette.a[1], palette.a[2]);
+      gl.uniform3f(uniforms.palB, palette.b[0], palette.b[1], palette.b[2]);
+      gl.uniform3f(uniforms.palC, palette.c[0], palette.c[1], palette.c[2]);
+      gl.uniform3f(uniforms.palD, palette.d[0], palette.d[1], palette.d[2]);
+
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    };
+
     const syncCanvasSize = () => {
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -196,6 +245,7 @@ export function useWebGLFractal({
         canvas.height = targetHeight;
         gl.viewport(0, 0, targetWidth, targetHeight);
         dirtyRef.current = true;
+        drawFrame();
       }
     };
     syncSizeCallbackRef.current = syncCanvasSize;
@@ -232,51 +282,11 @@ export function useWebGLFractal({
     const renderFrame = () => {
       rafId = window.requestAnimationFrame(renderFrame);
 
-      if (contextLost || !resources || !dirtyRef.current) {
+      if (!dirtyRef.current) {
         return;
       }
 
-      dirtyRef.current = false;
-      const width = canvas.width;
-      const height = canvas.height;
-      if (width <= 0 || height <= 0) {
-        return;
-      }
-
-      const viewport = viewportRef.current;
-      const config = renderConfigRef.current;
-      const palette = PALETTES[config.paletteIndex] ?? PALETTES[0];
-
-      const [cReHi, cReLo] = splitDouble(viewport.centerRe);
-      const [cImHi, cImLo] = splitDouble(viewport.centerIm);
-      const pixelSize = (2.0 * viewport.scale) / height;
-      const [psHi, psLo] = splitDouble(pixelSize);
-      const [jReHi, jReLo] = splitDouble(config.juliaC.re);
-      const [jImHi, jImLo] = splitDouble(config.juliaC.im);
-
-      const { program, uniforms } = resources;
-      gl.useProgram(program);
-      gl.viewport(0, 0, width, height);
-
-      gl.uniform2f(uniforms.resolution, width, height);
-      gl.uniform2f(uniforms.centerRe, cReHi, cReLo);
-      gl.uniform2f(uniforms.centerIm, cImHi, cImLo);
-      gl.uniform2f(uniforms.pixelSize, psHi, psLo);
-      gl.uniform2f(uniforms.juliaRe, jReHi, jReLo);
-      gl.uniform2f(uniforms.juliaIm, jImHi, jImLo);
-      gl.uniform1i(uniforms.mode, config.mode === 'julia' ? 1 : 0);
-      gl.uniform1i(
-        uniforms.maxIter,
-        Math.min(MAX_ITER_LIMIT, Math.max(10, Math.round(config.maxIter))),
-      );
-      gl.uniform1f(uniforms.one, 1.0);
-
-      gl.uniform3f(uniforms.palA, palette.a[0], palette.a[1], palette.a[2]);
-      gl.uniform3f(uniforms.palB, palette.b[0], palette.b[1], palette.b[2]);
-      gl.uniform3f(uniforms.palC, palette.c[0], palette.c[1], palette.c[2]);
-      gl.uniform3f(uniforms.palD, palette.d[0], palette.d[1], palette.d[2]);
-
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      drawFrame();
     };
 
     rafId = window.requestAnimationFrame(renderFrame);

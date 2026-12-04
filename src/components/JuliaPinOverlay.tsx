@@ -23,11 +23,13 @@ interface JuliaPinOverlayProps {
   juliaCRef: RefObject<ComplexPoint>;
   onJuliaCChange: (nextC: ComplexPoint) => void;
   hoverMode: boolean;
+  autoWander?: boolean;
+  onDragStart?: () => void;
 }
 
 const JuliaPinOverlay = forwardRef<JuliaPinOverlayHandle, JuliaPinOverlayProps>(
   function JuliaPinOverlay(
-    { containerRef, viewportRef, juliaCRef, onJuliaCChange, hoverMode },
+    { containerRef, viewportRef, juliaCRef, onJuliaCChange, hoverMode, autoWander = false, onDragStart },
     ref,
   ) {
     const pinRef = useRef<HTMLDivElement | null>(null);
@@ -126,6 +128,7 @@ const JuliaPinOverlay = forwardRef<JuliaPinOverlayHandle, JuliaPinOverlayProps>(
     const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
       event.stopPropagation();
       event.preventDefault();
+      onDragStart?.();
       draggingPointerIdRef.current = event.pointerId;
       event.currentTarget.setPointerCapture(event.pointerId);
       setIsDragging(true);
@@ -171,14 +174,16 @@ const JuliaPinOverlay = forwardRef<JuliaPinOverlayHandle, JuliaPinOverlayProps>(
         }`}
         style={{ visibility: 'hidden' }}
       >
-        {/* Outer halo when dragging or hover-following */}
+        {/* Outer halo when dragging, auto-wandering, or hover-following */}
         <span
           className={`pointer-events-none absolute h-8 w-8 rounded-full transition-transform duration-150 ${
             isDragging
               ? 'scale-125 bg-amber-400/20 ring-1 ring-amber-400/60'
-              : hoverMode
-                ? 'scale-110 bg-amber-400/10 ring-1 ring-amber-400/40'
-                : 'scale-100'
+              : autoWander
+                ? 'scale-115 bg-amber-400/15 ring-1 ring-amber-400/60 motion-safe:animate-pulse'
+                : hoverMode
+                  ? 'scale-110 bg-amber-400/10 ring-1 ring-amber-400/40'
+                  : 'scale-100'
           }`}
         />
 
