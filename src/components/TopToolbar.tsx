@@ -4,6 +4,7 @@ import {
   Camera,
   Columns2,
   Crosshair,
+  Eye,
   EyeOff,
   Link2,
   MoreHorizontal,
@@ -18,13 +19,14 @@ interface TopToolbarProps {
   juliaVisible: boolean;
   juliaHoverMode: boolean;
   autoWander: boolean;
+  hudVisible: boolean;
   panelOpen: boolean;
   onToggleJuliaVisible: () => void;
   onToggleHoverMode: () => void;
   onToggleAutoWander: () => void;
   onExportPng: () => void;
   onShareUrl: () => void;
-  onHideUi: () => void;
+  onToggleHudVisible: () => void;
   onTogglePanel: () => void;
 }
 
@@ -32,13 +34,14 @@ export default function TopToolbar({
   juliaVisible,
   juliaHoverMode,
   autoWander,
+  hudVisible,
   panelOpen,
   onToggleJuliaVisible,
   onToggleHoverMode,
   onToggleAutoWander,
   onExportPng,
   onShareUrl,
-  onHideUi,
+  onToggleHudVisible,
   onTogglePanel,
 }: TopToolbarProps) {
   const triggerId = useId();
@@ -288,8 +291,8 @@ export default function TopToolbar({
   };
 
   return (
-    <header className="safe-toolbar relative z-20 flex shrink-0 items-center justify-between gap-1.5 border-b border-zinc-800/80 bg-zinc-950/95 backdrop-blur-md md:pointer-events-none md:fixed md:gap-2 md:border-b-0 md:bg-transparent md:backdrop-blur-none">
-      <div className="flex min-w-0 items-center gap-1.5 md:pointer-events-auto md:gap-2 md:rounded-xl md:border md:border-zinc-800/90 md:bg-zinc-950/85 md:px-3 md:py-1.5 md:shadow-lg md:backdrop-blur-md">
+    <header className="safe-toolbar relative z-20 flex shrink-0 items-center justify-between gap-1.5 border-b border-zinc-800/80 bg-zinc-950/95 backdrop-blur-md md:gap-2">
+      <div className="flex min-w-0 items-center gap-1.5 md:gap-2">
         <Sparkles className="h-3.5 w-3.5 shrink-0 text-sky-400 sm:h-4 sm:w-4" aria-hidden="true" />
         <span className="truncate whitespace-nowrap text-xs font-semibold tracking-tight text-zinc-100 sm:text-sm">
           Fractal Explorer
@@ -298,7 +301,7 @@ export default function TopToolbar({
 
       <nav
         aria-label="クイックアクション"
-        className="flex shrink-0 items-center gap-0.5 md:pointer-events-auto md:gap-1 md:rounded-xl md:border md:border-zinc-800/90 md:bg-zinc-950/85 md:p-1 md:shadow-lg md:backdrop-blur-md"
+        className="flex shrink-0 items-center gap-0.5 md:gap-1"
       >
         {juliaVisible && (
           <button
@@ -356,13 +359,22 @@ export default function TopToolbar({
 
         <button
           type="button"
-          onClick={onHideUi}
-          aria-label="UI非表示"
-          title="没入モード（UI非表示） (H)"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-transparent px-1.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800/80 hover:text-zinc-100 sm:px-2.5"
+          onClick={onToggleHudVisible}
+          aria-pressed={hudVisible}
+          aria-label="HUD表示切替"
+          title="座標・情報HUDの表示切替 (H)"
+          className={`inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-xs font-medium transition sm:px-2.5 ${
+            hudVisible
+              ? 'border border-sky-400/50 bg-sky-400/15 text-sky-300'
+              : 'border border-transparent text-zinc-300 hover:bg-zinc-800/80 hover:text-zinc-100'
+          }`}
         >
-          <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="hidden xl:inline">UI非表示</span>
+          {hudVisible ? (
+            <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          )}
+          <span className="hidden md:inline">HUD</span>
         </button>
 
         <button

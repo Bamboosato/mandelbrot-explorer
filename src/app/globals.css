@@ -56,9 +56,8 @@ body {
   top: calc(3.5rem + var(--safe-top));
 }
 
-.safe-ui-restore {
-  top: calc(0.75rem + var(--safe-top));
-  right: calc(0.75rem + var(--safe-right));
+.mandel-split-pane {
+  flex: 0 0 var(--mandel-split, 50%);
 }
 
 .safe-mandel-hud {
@@ -68,7 +67,7 @@ body {
 }
 
 .safe-mandel-hud--split {
-  bottom: 0.5rem;
+  bottom: 0.875rem;
 }
 
 .safe-julia-hud {
@@ -77,30 +76,23 @@ body {
   max-width: calc(100% - 1rem - var(--safe-left) - var(--safe-right));
 }
 
-@media (min-width: 640px) {
-  .safe-ui-restore {
-    top: calc(1rem + var(--safe-top));
-    right: calc(1rem + var(--safe-right));
-  }
-}
-
 @media (min-width: 768px) {
   .safe-toolbar {
-    padding: 0;
-    top: calc(1rem + var(--safe-top));
-    left: calc(1rem + var(--safe-left));
-    right: calc(1rem + var(--safe-right));
+    padding-top: calc(0.5rem + var(--safe-top));
+    padding-bottom: 0.5rem;
+    padding-left: calc(1rem + var(--safe-left));
+    padding-right: calc(1rem + var(--safe-right));
   }
 
   .safe-control-panel {
-    top: calc(4rem + var(--safe-top));
+    top: calc(3.5rem + var(--safe-top));
     left: auto;
     right: calc(1rem + var(--safe-right));
-    max-height: calc(100dvh - 5rem - var(--safe-top) - var(--safe-bottom));
+    max-height: calc(100dvh - 4.25rem - var(--safe-top) - var(--safe-bottom));
   }
 
   .safe-toast {
-    top: calc(4rem + var(--safe-top));
+    top: calc(3.5rem + var(--safe-top));
   }
 
   .safe-mandel-hud {
@@ -119,10 +111,6 @@ body {
     left: calc(0.875rem + var(--safe-left));
     right: auto;
     max-width: none;
-  }
-
-  .mandel-split-pane {
-    flex: 0 0 var(--mandel-split, 50%);
   }
 }
 

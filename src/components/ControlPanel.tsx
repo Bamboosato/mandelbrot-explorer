@@ -403,7 +403,7 @@ export default function ControlPanel({
               </kbd>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span>UI非表示</span>
+              <span>HUD切替</span>
               <kbd className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
                 H
               </kbd>

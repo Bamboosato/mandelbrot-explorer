@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, ChevronUp, Eye, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -48,6 +48,8 @@ import { tryMobileSharePng, tryMobileShareUrl } from '@/utils/mobileShare';
 const DEFAULT_SPLIT_RATIO = 50;
 const MIN_SPLIT_RATIO = 20;
 const MAX_SPLIT_RATIO = 80;
+const MOBILE_MIN_SPLIT_RATIO = 25;
+const MOBILE_MAX_SPLIT_RATIO = 75;
 
 interface HudState {
   mandelRe: number;
@@ -126,6 +128,8 @@ export default function FractalExplorer() {
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const splitSeparatorRef = useRef<HTMLDivElement | null>(null);
   const splitPointerIdRef = useRef<number | null>(null);
+  const splitDragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const lastSplitTapTimeRef = useRef<number>(0);
   const mandelContainerRef = useRef<HTMLDivElement | null>(null);
   const mandelCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const juliaCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -160,7 +164,7 @@ export default function FractalExplorer() {
   );
 
   const [panelOpen, setPanelOpen] = useState(false);
-  const [uiVisible, setUiVisible] = useState(true);
+  const [hudVisible, setHudVisible] = useState(true);
   const [mandelHudExpanded, setMandelHudExpanded] = useState(false);
   const [juliaHudExpanded, setJuliaHudExpanded] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -654,8 +658,8 @@ export default function FractalExplorer() {
     });
   }, [scheduleHashSync]);
 
-  const toggleUiVisible = useCallback(() => {
-    setUiVisible((prev) => !prev);
+  const toggleHudVisible = useCallback(() => {
+    setHudVisible((prev) => !prev);
   }, []);
 
   const handleZoomByFactor = useCallback(
@@ -875,7 +879,7 @@ export default function FractalExplorer() {
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [juliaVisible, uiVisible]);
+  }, [juliaVisible]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -900,7 +904,7 @@ export default function FractalExplorer() {
         event.preventDefault();
         handleExportPng();
       } else if (event.key === 'h' || event.key === 'H') {
-        toggleUiVisible();
+        toggleHudVisible();
       } else if (event.key === '+' || event.key === '=') {
         event.preventDefault();
         handleZoomByFactor(1 / 1.5);
@@ -908,7 +912,7 @@ export default function FractalExplorer() {
         event.preventDefault();
         handleZoomByFactor(1.5);
       } else if (event.key === 'Escape') {
-        setUiVisible((prev) => (prev ? prev : true));
+        setHudVisible((prev) => (prev ? prev : true));
       }
     };
 
@@ -932,54 +936,84 @@ export default function FractalExplorer() {
     handleResetMandelbrot,
     handleZoomByFactor,
     toggleAutoWander,
+    toggleHudVisible,
     toggleJuliaVisible,
-    toggleUiVisible,
   ]);
 
-  const applySplitRatioToDom = useCallback((ratio: number) => {
-    splitRatioRef.current = ratio;
-    const container = splitContainerRef.current;
-    if (container) {
-      container.style.setProperty('--mandel-split', `${ratio}%`);
-    }
-    const separator = splitSeparatorRef.current;
-    if (separator) {
-      separator.setAttribute('aria-valuenow', String(Math.round(ratio)));
-    }
+  const getSplitBounds = useCallback(() => {
+    const isDesktop = typeof window === 'undefined' || window.innerWidth >= 768;
+    return {
+      isDesktop,
+      min: isDesktop ? MIN_SPLIT_RATIO : MOBILE_MIN_SPLIT_RATIO,
+      max: isDesktop ? MAX_SPLIT_RATIO : MOBILE_MAX_SPLIT_RATIO,
+    };
   }, []);
+
+  const applySplitRatioToDom = useCallback(
+    (ratio: number) => {
+      const { isDesktop, min, max } = getSplitBounds();
+      const clamped = Math.min(max, Math.max(min, ratio));
+      splitRatioRef.current = clamped;
+
+      const container = splitContainerRef.current;
+      if (container) {
+        container.style.setProperty('--mandel-split', `${clamped}%`);
+      }
+
+      const separator = splitSeparatorRef.current;
+      if (separator) {
+        separator.setAttribute('aria-orientation', isDesktop ? 'vertical' : 'horizontal');
+        separator.setAttribute('aria-valuemin', String(min));
+        separator.setAttribute('aria-valuemax', String(max));
+        separator.setAttribute('aria-valuenow', String(Math.round(clamped)));
+      }
+    },
+    [getSplitBounds],
+  );
 
   useEffect(() => {
     applySplitRatioToDom(splitRatio);
+    const handleResize = () => {
+      applySplitRatioToDom(splitRatioRef.current);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+    };
   }, [applySplitRatioToDom, juliaVisible, splitRatio]);
 
-  const updateSplitFromClientX = useCallback(
-    (clientX: number) => {
+  const updateSplitFromClientPoint = useCallback(
+    (clientX: number, clientY: number) => {
       const container = splitContainerRef.current;
       if (!container) {
         return;
       }
       const rect = container.getBoundingClientRect();
-      if (rect.width <= 0) {
+      const { isDesktop, min, max } = getSplitBounds();
+      const rawRatio = isDesktop
+        ? rect.width > 0
+          ? ((clientX - rect.left) / rect.width) * 100
+          : null
+        : rect.height > 0
+          ? ((clientY - rect.top) / rect.height) * 100
+          : null;
+      if (rawRatio === null) {
         return;
       }
-      const rawRatio = ((clientX - rect.left) / rect.width) * 100;
-      const clamped = Math.min(MAX_SPLIT_RATIO, Math.max(MIN_SPLIT_RATIO, rawRatio));
+      const clamped = Math.min(max, Math.max(min, rawRatio));
       applySplitRatioToDom(clamped);
     },
-    [applySplitRatioToDom],
+    [applySplitRatioToDom, getSplitBounds],
   );
 
-  const handleSplitPointerDown = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      event.preventDefault();
-      event.stopPropagation();
-      splitPointerIdRef.current = event.pointerId;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      setIsResizingSplit(true);
-      updateSplitFromClientX(event.clientX);
-    },
-    [updateSplitFromClientX],
-  );
+  const handleSplitPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    splitPointerIdRef.current = event.pointerId;
+    splitDragStartRef.current = { x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setIsResizingSplit(true);
+  }, []);
 
   const handleSplitPointerMove = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -988,9 +1022,9 @@ export default function FractalExplorer() {
       }
       event.preventDefault();
       event.stopPropagation();
-      updateSplitFromClientX(event.clientX);
+      updateSplitFromClientPoint(event.clientX, event.clientY);
     },
-    [updateSplitFromClientX],
+    [updateSplitFromClientPoint],
   );
 
   const handleSplitPointerEnd = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1001,102 +1035,111 @@ export default function FractalExplorer() {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
+
+    const dragStart = splitDragStartRef.current;
+    const movedDist = dragStart
+      ? Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y)
+      : Infinity;
+
     splitPointerIdRef.current = null;
-    setSplitRatio(splitRatioRef.current);
+    splitDragStartRef.current = null;
     setIsResizingSplit(false);
-  }, []);
 
-  const handleSplitKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      event.stopPropagation();
-      setSplitRatio((prev) => Math.max(MIN_SPLIT_RATIO, prev - 2));
-    } else if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      event.stopPropagation();
-      setSplitRatio((prev) => Math.min(MAX_SPLIT_RATIO, prev + 2));
-    } else if (event.key === 'Home') {
-      event.preventDefault();
-      event.stopPropagation();
-      setSplitRatio(MIN_SPLIT_RATIO);
-    } else if (event.key === 'End') {
-      event.preventDefault();
-      event.stopPropagation();
-      setSplitRatio(MAX_SPLIT_RATIO);
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      event.stopPropagation();
-      setSplitRatio(DEFAULT_SPLIT_RATIO);
+    if (event.type === 'pointerup' && movedDist < 6) {
+      const now = performance.now();
+      if (now - lastSplitTapTimeRef.current < 320) {
+        lastSplitTapTimeRef.current = 0;
+        setSplitRatio(DEFAULT_SPLIT_RATIO);
+        return;
+      }
+      lastSplitTapTimeRef.current = now;
     }
+
+    setSplitRatio(splitRatioRef.current);
   }, []);
 
-  const layoutTrigger = `${juliaVisible}-${uiVisible}`;
+  const handleSplitKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      const { min, max } = getSplitBounds();
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        event.stopPropagation();
+        setSplitRatio((prev) => Math.max(min, prev - 2));
+      } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        event.stopPropagation();
+        setSplitRatio((prev) => Math.min(max, prev + 2));
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        event.stopPropagation();
+        setSplitRatio(min);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        event.stopPropagation();
+        setSplitRatio(max);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        setSplitRatio(DEFAULT_SPLIT_RATIO);
+      }
+    },
+    [getSplitBounds],
+  );
+
+  const layoutTrigger = `${juliaVisible}`;
 
   return (
-    <main className="app-viewport flex flex-col bg-zinc-950 md:block">
-      {uiVisible ? (
-        <>
-          <TopToolbar
-            juliaVisible={juliaVisible}
-            juliaHoverMode={juliaHoverMode}
-            autoWander={autoWander}
-            panelOpen={panelOpen}
-            onToggleJuliaVisible={toggleJuliaVisible}
-            onToggleHoverMode={toggleHoverMode}
-            onToggleAutoWander={toggleAutoWander}
-            onExportPng={handleExportPng}
-            onShareUrl={handleCopyShareUrl}
-            onHideUi={() => setUiVisible(false)}
-            onTogglePanel={() => setPanelOpen((prev) => !prev)}
-          />
+    <main className="app-viewport flex flex-col bg-zinc-950">
+      <TopToolbar
+        juliaVisible={juliaVisible}
+        juliaHoverMode={juliaHoverMode}
+        autoWander={autoWander}
+        hudVisible={hudVisible}
+        panelOpen={panelOpen}
+        onToggleJuliaVisible={toggleJuliaVisible}
+        onToggleHoverMode={toggleHoverMode}
+        onToggleAutoWander={toggleAutoWander}
+        onExportPng={handleExportPng}
+        onShareUrl={handleCopyShareUrl}
+        onToggleHudVisible={toggleHudVisible}
+        onTogglePanel={() => setPanelOpen((prev) => !prev)}
+      />
 
-          <ControlPanel
-            open={panelOpen}
-            onClose={() => setPanelOpen(false)}
-            mandelbrotPalette={mandelbrotPalette}
-            juliaPalette={juliaPalette}
-            syncPalette={syncPalette}
-            autoIter={autoIter}
-            effectiveMandelIter={hud.mandelIter}
-            manualMaxIter={manualMaxIter}
-            autoWander={autoWander}
-            wanderSpeed={wanderSpeed}
-            onSelectMandelbrotPreset={handleSelectMandelbrotPreset}
-            onSelectJuliaPreset={handleSelectJuliaPreset}
-            onToggleSyncPalette={handleToggleSyncPalette}
-            onSelectMandelbrotPalette={handleSelectMandelbrotPalette}
-            onSelectJuliaPalette={handleSelectJuliaPalette}
-            onToggleAutoIter={handleToggleAutoIter}
-            onChangeManualIter={handleChangeManualIter}
-            onToggleAutoWander={toggleAutoWander}
-            onChangeWanderSpeed={handleChangeWanderSpeed}
-          />
-        </>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setUiVisible(true)}
-          title="UIを表示 (H)"
-          className="safe-ui-restore fixed z-20 inline-flex items-center gap-1.5 rounded-xl border border-zinc-800/80 bg-zinc-950/75 px-3 py-1.5 text-xs font-medium text-zinc-200 opacity-45 shadow-lg backdrop-blur-md transition hover:opacity-100 focus-visible:opacity-100"
-        >
-          <Eye className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-          <span>UI表示 (H)</span>
-        </button>
-      )}
+      <ControlPanel
+        open={panelOpen}
+        onClose={() => setPanelOpen(false)}
+        mandelbrotPalette={mandelbrotPalette}
+        juliaPalette={juliaPalette}
+        syncPalette={syncPalette}
+        autoIter={autoIter}
+        effectiveMandelIter={hud.mandelIter}
+        manualMaxIter={manualMaxIter}
+        autoWander={autoWander}
+        wanderSpeed={wanderSpeed}
+        onSelectMandelbrotPreset={handleSelectMandelbrotPreset}
+        onSelectJuliaPreset={handleSelectJuliaPreset}
+        onToggleSyncPalette={handleToggleSyncPalette}
+        onSelectMandelbrotPalette={handleSelectMandelbrotPalette}
+        onSelectJuliaPalette={handleSelectJuliaPalette}
+        onToggleAutoIter={handleToggleAutoIter}
+        onChangeManualIter={handleChangeManualIter}
+        onToggleAutoWander={toggleAutoWander}
+        onChangeWanderSpeed={handleChangeWanderSpeed}
+      />
 
       <Toast message={toast?.message ?? null} variant={toast?.variant} />
 
       {/* Split viewport container (side-by-side on md+, stacked on mobile) */}
       <div
         ref={splitContainerRef}
-        className="flex min-h-0 w-full flex-1 flex-col md:h-full md:flex-row"
+        className="flex min-h-0 w-full flex-1 flex-col md:flex-row"
       >
         {/* Mandelbrot Pane */}
         <section
           ref={mandelContainerRef}
           aria-label="マンデルブロ集合ビュー"
           className={`relative min-h-0 min-w-0 flex-1 overflow-hidden ${
-            juliaVisible ? 'mandel-split-pane border-b border-zinc-800 md:border-b-0' : ''
+            juliaVisible ? 'mandel-split-pane' : ''
           }`}
         >
           <FractalCanvas
@@ -1127,7 +1170,7 @@ export default function FractalExplorer() {
             />
           )}
 
-          {uiVisible && (
+          {hudVisible && (
             <aside
               aria-label="マンデルブロ座標情報"
               className={`safe-mandel-hud pointer-events-none absolute z-10 flex items-end ${
@@ -1227,7 +1270,7 @@ export default function FractalExplorer() {
           )}
         </section>
 
-        {/* PC-only resizable divider handle */}
+        {/* Responsive resizable divider handle (vertical split on mobile, horizontal split on md+) */}
         {juliaVisible && (
           <div
             ref={splitSeparatorRef}
@@ -1238,21 +1281,21 @@ export default function FractalExplorer() {
             aria-valuemin={MIN_SPLIT_RATIO}
             aria-valuemax={MAX_SPLIT_RATIO}
             tabIndex={0}
-            title="ドラッグで左右比率を調整（ダブルクリックで50:50に戻す）"
+            title="ドラッグで表示比率を調整（ダブルクリックで50:50に戻す）"
             onPointerDown={handleSplitPointerDown}
             onPointerMove={handleSplitPointerMove}
             onPointerUp={handleSplitPointerEnd}
             onPointerCancel={handleSplitPointerEnd}
             onDoubleClick={() => setSplitRatio(DEFAULT_SPLIT_RATIO)}
             onKeyDown={handleSplitKeyDown}
-            className={`relative z-20 hidden w-px shrink-0 cursor-col-resize touch-none select-none items-center justify-center transition-colors focus:outline-none md:flex ${
+            className={`relative z-20 flex h-px w-full shrink-0 cursor-row-resize touch-none select-none items-center justify-center transition-colors focus:outline-none md:h-auto md:w-px md:cursor-col-resize ${
               isResizingSplit ? 'bg-sky-400' : 'bg-zinc-800 hover:bg-sky-400/80 focus-visible:bg-sky-400'
             }`}
           >
-            <span className="group absolute inset-y-0 -left-1.5 -right-1.5 flex items-center justify-center">
+            <span className="group absolute left-0 right-0 -top-3 -bottom-3 flex items-center justify-center md:top-0 md:bottom-0 md:-left-1.5 md:-right-1.5">
               <span
                 aria-hidden="true"
-                className={`h-10 w-1 rounded-full transition-colors ${
+                className={`h-1 w-10 rounded-full transition-colors md:h-10 md:w-1 ${
                   isResizingSplit
                     ? 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]'
                     : 'bg-zinc-600/80 group-hover:bg-sky-400'
@@ -1278,7 +1321,7 @@ export default function FractalExplorer() {
               ariaLabel="ジュリア集合キャンバス"
             />
 
-            {uiVisible && (
+            {hudVisible && (
               <aside
                 aria-label="ジュリア集合情報"
                 className="safe-julia-hud pointer-events-none absolute z-10 flex items-end"
