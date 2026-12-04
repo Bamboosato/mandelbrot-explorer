@@ -291,17 +291,17 @@ export default function TopToolbar({
   };
 
   return (
-    <header className="safe-toolbar relative z-20 flex shrink-0 items-center justify-between gap-1.5 border-b border-zinc-800/80 bg-zinc-950/95 backdrop-blur-md md:gap-2">
+    <header className="safe-toolbar relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-950">
       <div className="flex min-w-0 items-center gap-1.5 md:gap-2">
-        <Sparkles className="h-3.5 w-3.5 shrink-0 text-sky-400 sm:h-4 sm:w-4" aria-hidden="true" />
-        <span className="truncate whitespace-nowrap text-xs font-semibold tracking-tight text-zinc-100 sm:text-sm">
+        <Sparkles className="h-5 w-5 shrink-0 text-sky-400 md:h-4 md:w-4" aria-hidden="true" />
+        <span className="sr-only truncate whitespace-nowrap text-sm font-semibold tracking-tight text-zinc-100 md:not-sr-only md:inline">
           Fractal Explorer
         </span>
       </div>
 
       <nav
         aria-label="クイックアクション"
-        className="flex shrink-0 items-center gap-0.5 md:gap-1"
+        className="flex shrink-0 items-center gap-2.5 sm:gap-3 md:gap-1"
       >
         {juliaVisible && (
           <button
@@ -327,16 +327,16 @@ export default function TopToolbar({
           aria-pressed={autoWander}
           aria-label={autoWander ? '境界自動探索を停止' : '境界自動探索を開始'}
           title="マンデルブロ境界の自動探索 ON/OFF (A)"
-          className={`inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-xs font-medium transition sm:px-2.5 ${
+          className={`inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-xl text-xs font-medium transition md:h-auto md:w-auto md:rounded-lg md:px-2.5 md:py-1.5 ${
             autoWander
               ? 'border border-amber-400/50 bg-amber-400/15 text-amber-300'
-              : 'border border-transparent text-zinc-300 hover:bg-zinc-800/80 hover:text-zinc-100'
+              : 'border border-zinc-800/70 bg-zinc-900/60 text-zinc-200 hover:bg-zinc-800/80 hover:text-zinc-100 md:border-transparent md:bg-transparent md:text-zinc-300'
           }`}
         >
           {autoWander ? (
-            <Pause className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Pause className="h-5 w-5 shrink-0 md:h-3.5 md:w-3.5" aria-hidden="true" />
           ) : (
-            <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Play className="h-5 w-5 shrink-0 md:h-3.5 md:w-3.5" aria-hidden="true" />
           )}
           <span className="hidden md:inline">{autoWander ? '探索停止' : '自動探索'}</span>
         </button>
@@ -347,13 +347,13 @@ export default function TopToolbar({
           aria-pressed={juliaVisible}
           aria-label="Julia 分割"
           title="ジュリア集合の分割表示切替 (J)"
-          className={`inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-xs font-medium transition sm:px-2.5 ${
+          className={`inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-xl text-xs font-medium transition md:h-auto md:w-auto md:rounded-lg md:px-2.5 md:py-1.5 ${
             juliaVisible
               ? 'border border-amber-400/50 bg-amber-400/15 text-amber-300'
-              : 'border border-transparent text-zinc-300 hover:bg-zinc-800/80 hover:text-zinc-100'
+              : 'border border-zinc-800/70 bg-zinc-900/60 text-zinc-200 hover:bg-zinc-800/80 hover:text-zinc-100 md:border-transparent md:bg-transparent md:text-zinc-300'
           }`}
         >
-          <Columns2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <Columns2 className="h-5 w-5 shrink-0 md:h-3.5 md:w-3.5" aria-hidden="true" />
           <span className="hidden md:inline">Julia 分割</span>
         </button>
 
@@ -363,16 +363,16 @@ export default function TopToolbar({
           aria-pressed={hudVisible}
           aria-label="HUD表示切替"
           title="座標・情報HUDの表示切替 (H)"
-          className={`inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-xs font-medium transition sm:px-2.5 ${
+          className={`inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-xl text-xs font-medium transition md:h-auto md:w-auto md:rounded-lg md:px-2.5 md:py-1.5 ${
             hudVisible
               ? 'border border-sky-400/50 bg-sky-400/15 text-sky-300'
-              : 'border border-transparent text-zinc-300 hover:bg-zinc-800/80 hover:text-zinc-100'
+              : 'border border-zinc-800/70 bg-zinc-900/60 text-zinc-200 hover:bg-zinc-800/80 hover:text-zinc-100 md:border-transparent md:bg-transparent md:text-zinc-300'
           }`}
         >
           {hudVisible ? (
-            <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Eye className="h-5 w-5 shrink-0 md:h-3.5 md:w-3.5" aria-hidden="true" />
           ) : (
-            <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <EyeOff className="h-5 w-5 shrink-0 md:h-3.5 md:w-3.5" aria-hidden="true" />
           )}
           <span className="hidden md:inline">HUD</span>
         </button>
@@ -384,14 +384,14 @@ export default function TopToolbar({
           aria-controls="fractal-control-panel"
           aria-label="設定"
           title="探索・描画設定パネルを開閉"
-          className={`inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-xs font-medium transition sm:px-2.5 ${
+          className={`inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-xl text-xs font-medium transition md:h-auto md:w-auto md:rounded-lg md:px-2.5 md:py-1.5 ${
             panelOpen
               ? 'border border-sky-400/50 bg-sky-400/15 text-sky-300'
-              : 'border border-transparent text-zinc-300 hover:bg-zinc-800/80 hover:text-zinc-100'
+              : 'border border-zinc-800/70 bg-zinc-900/60 text-zinc-200 hover:bg-zinc-800/80 hover:text-zinc-100 md:border-transparent md:bg-transparent md:text-zinc-300'
           }`}
         >
-          <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="hidden sm:inline">設定</span>
+          <SlidersHorizontal className="h-5 w-5 shrink-0 md:h-3.5 md:w-3.5" aria-hidden="true" />
+          <span className="hidden md:inline">設定</span>
         </button>
 
         <button
@@ -406,13 +406,13 @@ export default function TopToolbar({
           onClick={handleTriggerClick}
           onKeyDown={handleTriggerKeyDown}
           {...({ commandfor: menuId, command: 'toggle-popover' } as Record<string, unknown>)}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-xs font-medium transition sm:px-2.5 ${
+          className={`inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-xl text-xs font-medium transition md:h-auto md:w-auto md:rounded-lg md:px-2.5 md:py-1.5 ${
             moreOpen
               ? 'border border-sky-400/50 bg-sky-400/15 text-sky-300'
-              : 'border border-transparent text-zinc-300 hover:bg-zinc-800/80 hover:text-zinc-100'
+              : 'border border-zinc-800/70 bg-zinc-900/60 text-zinc-200 hover:bg-zinc-800/80 hover:text-zinc-100 md:border-transparent md:bg-transparent md:text-zinc-300'
           }`}
         >
-          <MoreHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <MoreHorizontal className="h-5 w-5 shrink-0 md:h-3.5 md:w-3.5" aria-hidden="true" />
         </button>
 
         {/* Immediately after its trigger so browsers add no implicit aria-details */}
