@@ -9,7 +9,6 @@ import {
   MoreHorizontal,
   Pause,
   Play,
-  RotateCcw,
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
@@ -23,7 +22,6 @@ interface TopToolbarProps {
   onToggleJuliaVisible: () => void;
   onToggleHoverMode: () => void;
   onToggleAutoWander: () => void;
-  onResetMandelbrot: () => void;
   onExportPng: () => void;
   onShareUrl: () => void;
   onHideUi: () => void;
@@ -38,7 +36,6 @@ export default function TopToolbar({
   onToggleJuliaVisible,
   onToggleHoverMode,
   onToggleAutoWander,
-  onResetMandelbrot,
   onExportPng,
   onShareUrl,
   onHideUi,
@@ -355,17 +352,6 @@ export default function TopToolbar({
         >
           <Columns2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="hidden md:inline">Julia 分割</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onResetMandelbrot}
-          aria-label="リセット"
-          title="マンデルブロ集合を全体表示にリセット (R)"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-transparent px-1.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800/80 hover:text-zinc-100 sm:px-2.5"
-        >
-          <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="hidden xl:inline">リセット</span>
         </button>
 
         <button

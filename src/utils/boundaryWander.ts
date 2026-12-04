@@ -475,10 +475,10 @@ export function stepBoundaryWander(
   const scale = viewport.scale;
   const viewportBounds = getViewportBounds(viewport, aspect, 1.0);
   const safeViewportBounds = getViewportBounds(viewport, aspect, 0.84);
-  const moveSpeed = scale * 0.055 * clampedSpeed;
+  const moveSpeed = scale * 0.0275 * clampedSpeed;
   const probeRadius = scale * 0.018;
 
-  state.phase = (state.phase + dt * 0.4 * clampedSpeed) % TAU;
+  state.phase = (state.phase + dt * 0.25 * clampedSpeed) % TAU;
 
   if (
     !state.rawC ||
@@ -548,7 +548,7 @@ export function stepBoundaryWander(
     const dx = state.seekTarget.re - activeC.re;
     const dy = state.seekTarget.im - activeC.im;
     const dist = Math.hypot(dx, dy);
-    const seekSpeed = scale * 0.32 * clampedSpeed;
+    const seekSpeed = scale * 0.22 * clampedSpeed;
 
     if (dist <= Math.max(seekSpeed * dt * 1.5, probeRadius * 1.2)) {
       const arrived = { ...state.seekTarget };
@@ -729,13 +729,13 @@ export function stepBoundaryWander(
     state.stuckSeconds = 0;
   } else if (
     Math.hypot(nextOut.re - state.anchorPoint.re, nextOut.im - state.anchorPoint.im) >=
-    scale * 0.022
+    scale * 0.015
   ) {
     state.anchorPoint = nextOut;
     state.stuckSeconds = 0;
   } else {
     state.stuckSeconds += dt;
-    if (state.stuckSeconds >= 3.6 / Math.max(0.4, clampedSpeed)) {
+    if (state.stuckSeconds >= 4.5 / Math.max(0.25, clampedSpeed)) {
       state.detourKind = 'none';
       state.detourRemaining = 0;
       state.stuckSeconds = 0;

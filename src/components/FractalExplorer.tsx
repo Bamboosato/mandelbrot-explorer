@@ -1044,7 +1044,6 @@ export default function FractalExplorer() {
             onToggleJuliaVisible={toggleJuliaVisible}
             onToggleHoverMode={toggleHoverMode}
             onToggleAutoWander={toggleAutoWander}
-            onResetMandelbrot={handleResetMandelbrot}
             onExportPng={handleExportPng}
             onShareUrl={handleCopyShareUrl}
             onHideUi={() => setUiVisible(false)}
