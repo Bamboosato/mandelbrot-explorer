@@ -696,6 +696,24 @@ export default function ControlPanel({
                 </kbd>
               </span>
             </div>
+            <div className="col-span-2 flex items-center justify-between gap-2">
+              <span>ピン微調整</span>
+              <kbd className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
+                ↑↓←→
+              </kbd>
+            </div>
+            <div className="col-span-2 flex items-center justify-between gap-2">
+              <span>超微細調整</span>
+              <span className="flex items-center gap-1">
+                <kbd className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
+                  Shift
+                </kbd>
+                <span>+</span>
+                <kbd className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
+                  ↑↓←→
+                </kbd>
+              </span>
+            </div>
           </div>
         </section>
       </div>

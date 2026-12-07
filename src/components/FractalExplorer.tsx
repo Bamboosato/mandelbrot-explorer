@@ -81,9 +81,13 @@ function formatCoord(value: number, magnification: number): string {
   return `${sign}${value.toFixed(decimals)}`;
 }
 
-function formatJuliaC(re: number, im: number): string {
-  const reStr = re >= 0 ? `+${re.toFixed(4)}` : re.toFixed(4);
-  const imAbs = Math.abs(im).toFixed(4);
+function formatJuliaC(re: number, im: number, magnification = 1): string {
+  const decimals = Math.min(
+    12,
+    Math.max(4, Math.ceil(Math.log10(Math.max(1, magnification))) + 4),
+  );
+  const reStr = re >= 0 ? `+${re.toFixed(decimals)}` : re.toFixed(decimals);
+  const imAbs = Math.abs(im).toFixed(decimals);
   const imSign = im >= 0 ? '+' : '-';
   return `${reStr} ${imSign} ${imAbs}i`;
 }
@@ -801,6 +805,26 @@ export default function FractalExplorer() {
     [handleJuliaCChange, stopAutoWander],
   );
 
+  const handleNudgeJuliaC = useCallback(
+    (dxPx: number, dyPx: number, fine: boolean) => {
+      if (!juliaVisibleRef.current) {
+        return;
+      }
+      const rect = mandelContainerRef.current?.getBoundingClientRect();
+      const height = rect && rect.height > 0 ? rect.height : Math.max(1, window.innerHeight || 600);
+      const stepPerPx = (2 * mandelViewportRef.current.scale) / height;
+      const step = stepPerPx * (fine ? 0.15 : 1);
+      const current = juliaCRef.current;
+      const nextC: ComplexPoint = {
+        re: current.re + dxPx * step,
+        im: current.im + dyPx * step,
+      };
+      stopAutoWander(false);
+      handleJuliaCChange(nextC);
+    },
+    [handleJuliaCChange, stopAutoWander],
+  );
+
   const toggleAutoWander = useCallback(() => {
     if (autoWanderRef.current) {
       stopAutoWander(true);
@@ -1092,7 +1116,10 @@ export default function FractalExplorer() {
       if (
         event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLTextAreaElement ||
-        event.target instanceof HTMLSelectElement
+        event.target instanceof HTMLSelectElement ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable ||
+            Boolean(event.target.closest('[role="separator"], [role="menu"], [focusgroup~="menu"]'))))
       ) {
         return;
       }
@@ -1114,6 +1141,18 @@ export default function FractalExplorer() {
       } else if (event.key === '-' || event.key === '_') {
         event.preventDefault();
         handleZoomByFactor(1.5);
+      } else if (event.key === 'ArrowRight' && juliaVisibleRef.current) {
+        event.preventDefault();
+        handleNudgeJuliaC(1, 0, event.shiftKey);
+      } else if (event.key === 'ArrowLeft' && juliaVisibleRef.current) {
+        event.preventDefault();
+        handleNudgeJuliaC(-1, 0, event.shiftKey);
+      } else if (event.key === 'ArrowUp' && juliaVisibleRef.current) {
+        event.preventDefault();
+        handleNudgeJuliaC(0, 1, event.shiftKey);
+      } else if (event.key === 'ArrowDown' && juliaVisibleRef.current) {
+        event.preventDefault();
+        handleNudgeJuliaC(0, -1, event.shiftKey);
       } else if (event.key === 'Escape') {
         setHudVisible((prev) => (prev ? prev : true));
       }
@@ -1136,6 +1175,7 @@ export default function FractalExplorer() {
   }, [
     cancelPresetAnimation,
     handleExportPng,
+    handleNudgeJuliaC,
     handleResetMandelbrot,
     handleZoomByFactor,
     toggleAutoWander,
@@ -1543,7 +1583,7 @@ export default function FractalExplorer() {
                       <div>
                         <span className="text-zinc-500">c = </span>
                         <span className="text-amber-300">
-                          {formatJuliaC(hud.juliaCRe, hud.juliaCIm)}
+                          {formatJuliaC(hud.juliaCRe, hud.juliaCIm, hud.mandelMag)}
                         </span>
                       </div>
                       <div className="flex items-center gap-3 text-zinc-400">
@@ -1616,7 +1656,7 @@ export default function FractalExplorer() {
                   <div className="font-mono text-[11px] text-zinc-300">
                     <span className="text-zinc-500">c = </span>
                     <span className="text-amber-300">
-                      {formatJuliaC(hud.juliaCRe, hud.juliaCIm)}
+                      {formatJuliaC(hud.juliaCRe, hud.juliaCIm, hud.mandelMag)}
                     </span>
                   </div>
                   <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-400">

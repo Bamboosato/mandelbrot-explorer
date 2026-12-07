@@ -161,6 +161,7 @@ const JuliaPinOverlay = forwardRef<JuliaPinOverlayHandle, JuliaPinOverlayProps>(
         role="slider"
         tabIndex={0}
         aria-label="ジュリア定数 c の選択ピン"
+        title="ドラッグまたは矢印キーで移動（Shift+矢印で超微細調整）"
         aria-valuetext={`${juliaCRef.current.re.toFixed(4)} ${juliaCRef.current.im >= 0 ? '+' : ''}${juliaCRef.current.im.toFixed(4)}i`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
