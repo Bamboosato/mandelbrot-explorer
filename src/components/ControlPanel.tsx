@@ -1,11 +1,24 @@
 'use client';
 
-import { Compass, Keyboard, Layers, Orbit, Palette, Sparkles, X } from 'lucide-react';
-import { useState } from 'react';
+import {
+  Compass,
+  Keyboard,
+  Layers,
+  LocateFixed,
+  Orbit,
+  Palette,
+  Plus,
+  Sparkles,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getPaletteGradientCss, PALETTES } from '@/constants/palettes';
 import { JULIA_PRESETS, MANDELBROT_PRESETS } from '@/constants/presets';
-import type { JuliaPreset, MandelbrotPreset } from '@/types/fractal';
+import type { FavoriteSpot, JuliaPreset, MandelbrotPreset } from '@/types/fractal';
 import { MAX_WANDER_SPEED, MIN_WANDER_SPEED } from '@/utils/boundaryWander';
+import { formatFavoriteMagnification } from '@/utils/favoritesStorage';
 
 interface ControlPanelProps {
   open: boolean;
@@ -18,8 +31,15 @@ interface ControlPanelProps {
   manualMaxIter: number;
   autoWander: boolean;
   wanderSpeed: number;
+  favorites: FavoriteSpot[];
+  selectedMandelbrotPresetId: string;
+  selectedJuliaPresetId: string;
+  selectedFavoriteId: string;
   onSelectMandelbrotPreset: (preset: MandelbrotPreset) => void;
   onSelectJuliaPreset: (preset: JuliaPreset) => void;
+  onSaveFavorite: (name: string) => boolean;
+  onSelectFavorite: (favorite: FavoriteSpot) => void;
+  onDeleteFavorite: (id: string) => void;
   onToggleSyncPalette: () => void;
   onSelectMandelbrotPalette: (index: number) => void;
   onSelectJuliaPalette: (index: number) => void;
@@ -27,6 +47,11 @@ interface ControlPanelProps {
   onChangeManualIter: (value: number) => void;
   onToggleAutoWander: () => void;
   onChangeWanderSpeed: (speed: number) => void;
+}
+
+function formatJuliaSummary(re: number, im: number): string {
+  const sign = im >= 0 ? '+' : '-';
+  return `${re.toFixed(3)} ${sign} ${Math.abs(im).toFixed(3)}i`;
 }
 
 export default function ControlPanel({
@@ -40,8 +65,15 @@ export default function ControlPanel({
   manualMaxIter,
   autoWander,
   wanderSpeed,
+  favorites,
+  selectedMandelbrotPresetId,
+  selectedJuliaPresetId,
+  selectedFavoriteId,
   onSelectMandelbrotPreset,
   onSelectJuliaPreset,
+  onSaveFavorite,
+  onSelectFavorite,
+  onDeleteFavorite,
   onToggleSyncPalette,
   onSelectMandelbrotPalette,
   onSelectJuliaPalette,
@@ -51,10 +83,83 @@ export default function ControlPanel({
   onChangeWanderSpeed,
 }: ControlPanelProps) {
   const [paletteTarget, setPaletteTarget] = useState<'mandelbrot' | 'julia'>('mandelbrot');
+  const [isAddingFavorite, setIsAddingFavorite] = useState(false);
+  const [draftFavoriteName, setDraftFavoriteName] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const favoriteInputRef = useRef<HTMLInputElement | null>(null);
+  const confirmDeleteTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isAddingFavorite) {
+      return;
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      favoriteInputRef.current?.focus();
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [isAddingFavorite]);
+
+  useEffect(() => {
+    if (confirmDeleteTimerRef.current !== null) {
+      window.clearTimeout(confirmDeleteTimerRef.current);
+      confirmDeleteTimerRef.current = null;
+    }
+    setConfirmDeleteId(null);
+  }, [selectedFavoriteId]);
+
+  useEffect(() => {
+    return () => {
+      if (confirmDeleteTimerRef.current !== null) {
+        window.clearTimeout(confirmDeleteTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!open) {
     return null;
   }
+
+  const selectedMandelbrotPreset = MANDELBROT_PRESETS.find(
+    (preset) => preset.id === selectedMandelbrotPresetId,
+  );
+  const selectedJuliaPreset = JULIA_PRESETS.find(
+    (preset) => preset.id === selectedJuliaPresetId,
+  );
+  const selectedFavorite = favorites.find((fav) => fav.id === selectedFavoriteId) ?? null;
+
+  const handleSubmitFavorite = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (onSaveFavorite(draftFavoriteName)) {
+      setDraftFavoriteName('');
+      setIsAddingFavorite(false);
+    }
+  };
+
+  const handleDeleteClick = () => {
+    if (!selectedFavorite) {
+      return;
+    }
+    if (confirmDeleteId === selectedFavorite.id) {
+      if (confirmDeleteTimerRef.current !== null) {
+        window.clearTimeout(confirmDeleteTimerRef.current);
+        confirmDeleteTimerRef.current = null;
+      }
+      setConfirmDeleteId(null);
+      onDeleteFavorite(selectedFavorite.id);
+      return;
+    }
+
+    setConfirmDeleteId(selectedFavorite.id);
+    if (confirmDeleteTimerRef.current !== null) {
+      window.clearTimeout(confirmDeleteTimerRef.current);
+    }
+    confirmDeleteTimerRef.current = window.setTimeout(() => {
+      confirmDeleteTimerRef.current = null;
+      setConfirmDeleteId(null);
+    }, 3000);
+  };
 
   const activePaletteIndex = syncPalette
     ? mandelbrotPalette
@@ -97,64 +202,235 @@ export default function ControlPanel({
       <div className="fractal-scroll flex-1 space-y-5 overflow-y-auto p-4">
         {/* Mandelbrot Landmark Presets */}
         <section aria-labelledby="section-mandelbrot-presets">
-          <div className="mb-2 flex items-center gap-1.5">
+          <div className="mb-1.5 flex items-center gap-1.5">
             <Compass className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-            <h2
+            <label
               id="section-mandelbrot-presets"
+              htmlFor="mandelbrot-preset-select"
               className="text-xs font-semibold text-zinc-200"
             >
               名所スポット
-            </h2>
+            </label>
             <span className="ml-auto rounded border border-sky-400/30 bg-sky-400/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-400">
               Mandelbrot
             </span>
           </div>
-          <div className="grid grid-cols-1 gap-1.5">
+          <select
+            id="mandelbrot-preset-select"
+            name="mandelbrotPreset"
+            value={selectedMandelbrotPresetId}
+            onChange={(event) => {
+              const preset = MANDELBROT_PRESETS.find((item) => item.id === event.target.value);
+              if (preset) {
+                onSelectMandelbrotPreset(preset);
+              }
+            }}
+            className="fractal-select fractal-select--mandelbrot"
+          >
+            <option value="">スポットを選択...</option>
             {MANDELBROT_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => onSelectMandelbrotPreset(preset)}
-                className="flex flex-col items-start rounded-xl border border-zinc-800/80 bg-zinc-900/60 px-3 py-2 text-left transition hover:border-sky-400/40 hover:bg-zinc-800/70 active:scale-[0.99]"
-              >
-                <span className="text-xs font-medium text-zinc-100">{preset.name}</span>
-                <span className="text-[11px] text-zinc-400">{preset.subtitle}</span>
-              </button>
+              <option key={preset.id} value={preset.id}>
+                {preset.name}
+              </option>
             ))}
-          </div>
+          </select>
+          {selectedMandelbrotPreset && (
+            <p className="mt-1 truncate text-[11px] text-zinc-400">
+              {selectedMandelbrotPreset.subtitle}
+            </p>
+          )}
         </section>
 
         {/* Famous Julia Presets */}
         <section aria-labelledby="section-julia-presets">
-          <div className="mb-2 flex items-center gap-1.5">
+          <div className="mb-1.5 flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-            <h2 id="section-julia-presets" className="text-xs font-semibold text-zinc-200">
+            <label
+              id="section-julia-presets"
+              htmlFor="julia-preset-select"
+              className="text-xs font-semibold text-zinc-200"
+            >
               有名ジュリア集合
-            </h2>
+            </label>
             <span className="ml-auto rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-400">
               Julia
             </span>
           </div>
-          <div className="grid grid-cols-1 gap-1.5">
+          <select
+            id="julia-preset-select"
+            name="juliaPreset"
+            value={selectedJuliaPresetId}
+            onChange={(event) => {
+              const preset = JULIA_PRESETS.find((item) => item.id === event.target.value);
+              if (preset) {
+                onSelectJuliaPreset(preset);
+              }
+            }}
+            className="fractal-select fractal-select--julia"
+          >
+            <option value="">ジュリア集合を選択...</option>
             {JULIA_PRESETS.map((preset) => {
               const sign = preset.c.im >= 0 ? '+' : '-';
               const cLabel = `${preset.c.re} ${sign} ${Math.abs(preset.c.im)}i`;
               return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => onSelectJuliaPreset(preset)}
-                  className="flex flex-col items-start rounded-xl border border-zinc-800/80 bg-zinc-900/60 px-3 py-2 text-left transition hover:border-amber-400/40 hover:bg-zinc-800/70 active:scale-[0.99]"
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-zinc-100">{preset.name}</span>
-                    <span className="font-mono text-[10px] text-amber-300/90">{cLabel}</span>
-                  </div>
-                  <span className="text-[11px] text-zinc-400">{preset.subtitle}</span>
-                </button>
+                <option key={preset.id} value={preset.id}>
+                  {preset.name} ({cLabel})
+                </option>
               );
             })}
+          </select>
+          {selectedJuliaPreset && (
+            <p className="mt-1 truncate text-[11px] text-zinc-400">
+              {selectedJuliaPreset.subtitle}
+            </p>
+          )}
+        </section>
+
+        {/* Favorite Spots */}
+        <section aria-labelledby="section-favorite-spots">
+          <div className="mb-1.5 flex items-center gap-1.5">
+            <Star className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+            <label
+              id="section-favorite-spots"
+              htmlFor="favorite-spot-select"
+              className="text-xs font-semibold text-zinc-200"
+            >
+              お気に入り
+            </label>
+            <span className="rounded border border-emerald-400/30 bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
+              {favorites.length}件
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAddingFavorite((prev) => !prev);
+                setDraftFavoriteName('');
+              }}
+              aria-expanded={isAddingFavorite}
+              aria-label="現在の表示をお気に入りに保存"
+              className="ml-auto inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-400/20 active:scale-[0.98]"
+            >
+              <Plus className="h-3 w-3" aria-hidden="true" />
+              <span>保存</span>
+            </button>
           </div>
+
+          {isAddingFavorite && (
+            <form
+              onSubmit={handleSubmitFavorite}
+              className="mb-2 flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-zinc-900/80 p-1.5"
+            >
+              <input
+                ref={favoriteInputRef}
+                type="text"
+                maxLength={40}
+                value={draftFavoriteName}
+                onChange={(event) => setDraftFavoriteName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    setIsAddingFavorite(false);
+                    setDraftFavoriteName('');
+                  }
+                }}
+                aria-label="お気に入りスポット名"
+                placeholder="スポット名（空欄で自動命名）"
+                className="min-w-0 flex-1 rounded-lg border border-zinc-700/80 bg-zinc-950/90 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-400/60 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="shrink-0 rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-950 transition hover:bg-emerald-400 active:scale-[0.98]"
+              >
+                保存
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddingFavorite(false);
+                  setDraftFavoriteName('');
+                }}
+                aria-label="保存フォームを閉じる"
+                className="shrink-0 rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </form>
+          )}
+
+          <div className="flex items-center gap-1.5">
+            <select
+              id="favorite-spot-select"
+              name="favoriteSpot"
+              value={selectedFavoriteId}
+              disabled={favorites.length === 0}
+              onChange={(event) => {
+                const favorite = favorites.find((item) => item.id === event.target.value);
+                if (favorite) {
+                  onSelectFavorite(favorite);
+                }
+              }}
+              className="fractal-select fractal-select--favorites flex-1"
+            >
+              {favorites.length === 0 ? (
+                <option value="">保存されたスポットはありません</option>
+              ) : (
+                <>
+                  <option value="">お気に入りを選択...</option>
+                  {favorites.map((favorite) => (
+                    <option key={favorite.id} value={favorite.id}>
+                      {favorite.name}
+                    </option>
+                  ))}
+                </>
+              )}
+            </select>
+
+            {selectedFavorite && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectFavorite(selectedFavorite)}
+                  aria-label="選択中のお気に入りへ移動"
+                  title="選択中のお気に入りへ移動"
+                  className="shrink-0 rounded-xl border border-zinc-800/90 bg-zinc-900/80 p-2 text-emerald-300 transition hover:border-emerald-400/50 hover:bg-zinc-800 active:scale-95"
+                >
+                  <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteClick}
+                  aria-label={
+                    confirmDeleteId === selectedFavorite.id
+                      ? 'クリックして削除を確定'
+                      : '選択中のお気に入りを削除'
+                  }
+                  title={
+                    confirmDeleteId === selectedFavorite.id
+                      ? 'もう一度押すと削除します'
+                      : '選択中のお気に入りを削除'
+                  }
+                  className={`shrink-0 inline-flex items-center gap-1 rounded-xl border p-2 text-[11px] font-medium transition active:scale-95 ${
+                    confirmDeleteId === selectedFavorite.id
+                      ? 'border-rose-500/70 bg-rose-500/20 px-2.5 text-rose-300 hover:bg-rose-500/30'
+                      : 'border-zinc-800/90 bg-zinc-900/80 text-zinc-400 hover:border-rose-400/50 hover:text-rose-300'
+                  }`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {confirmDeleteId === selectedFavorite.id && <span>削除?</span>}
+                </button>
+              </>
+            )}
+          </div>
+
+          {selectedFavorite && (
+            <p className="mt-1 truncate font-mono text-[10px] text-zinc-400">
+              Zoom {formatFavoriteMagnification(selectedFavorite.state.mandelViewport.scale)} · c ={' '}
+              {formatJuliaSummary(
+                selectedFavorite.state.juliaC.re,
+                selectedFavorite.state.juliaC.im,
+              )}
+            </p>
+          )}
         </section>
 
         {/* Color Palettes */}

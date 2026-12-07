@@ -1,5 +1,5 @@
 import { PALETTES } from '@/constants/palettes';
-import type { ComplexPoint, ViewportState } from '@/types/fractal';
+import type { ComplexPoint, SharedFractalState, ViewportState } from '@/types/fractal';
 import {
   clampScale,
   DEFAULT_JULIA_VIEWPORT,
@@ -8,17 +8,7 @@ import {
   MIN_SCALE,
 } from '@/utils/doubleSingle';
 
-export interface SharedFractalState {
-  mandelViewport: ViewportState;
-  juliaViewport: ViewportState;
-  juliaC: ComplexPoint;
-  juliaVisible: boolean;
-  mandelbrotPalette: number;
-  juliaPalette: number;
-  syncPalette: boolean;
-  autoIter: boolean;
-  manualMaxIter: number;
-}
+export type { SharedFractalState } from '@/types/fractal';
 
 function parseFiniteNumber(value: string | null): number | null {
   if (value === null || value.trim() === '') {

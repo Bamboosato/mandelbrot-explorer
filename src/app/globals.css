@@ -228,3 +228,143 @@ body {
     border-radius: 9999px;
   }
 }
+
+/* Branded pulldown <select> with progressive enhancement to appearance: base-select */
+.fractal-select {
+  width: 100%;
+  min-width: 0;
+  border-radius: 0.75rem;
+  border: 1px solid rgb(39 39 42 / 0.9);
+  background-color: rgb(24 24 27 / 0.85);
+  color: #f4f4f5;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fractal-select:hover:not(:disabled) {
+  background-color: rgb(39 39 42 / 0.75);
+}
+
+.fractal-select:focus-visible {
+  outline: none;
+}
+
+.fractal-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fractal-select--mandelbrot:hover:not(:disabled),
+.fractal-select--mandelbrot:focus-visible {
+  border-color: rgb(56 189 248 / 0.55);
+}
+
+.fractal-select--mandelbrot:focus-visible {
+  box-shadow: 0 0 0 2px rgb(56 189 248 / 0.25);
+}
+
+.fractal-select--julia:hover:not(:disabled),
+.fractal-select--julia:focus-visible {
+  border-color: rgb(251 191 36 / 0.55);
+}
+
+.fractal-select--julia:focus-visible {
+  box-shadow: 0 0 0 2px rgb(251 191 36 / 0.25);
+}
+
+.fractal-select--favorites:hover:not(:disabled),
+.fractal-select--favorites:focus-visible {
+  border-color: rgb(52 211 153 / 0.55);
+}
+
+.fractal-select--favorites:focus-visible {
+  box-shadow: 0 0 0 2px rgb(52 211 153 / 0.25);
+}
+
+.fractal-select option {
+  background-color: #09090b;
+  color: #e4e4e7;
+}
+
+@supports (appearance: base-select) {
+  .fractal-select,
+  .fractal-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .fractal-select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .fractal-select::picker-icon {
+    color: #a1a1aa;
+    transition: rotate 0.15s ease, color 0.15s ease;
+  }
+
+  .fractal-select:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  .fractal-select::picker(select) {
+    width: anchor-size(width);
+    max-height: 16rem;
+    overflow-y: auto;
+    background-color: #09090b;
+    color: #f4f4f5;
+    border: 1px solid rgb(63 63 70 / 0.95);
+    border-radius: 0.75rem;
+    padding: 0.25rem;
+    margin-block-start: 0.25rem;
+    box-shadow: 0 18px 40px -8px rgb(0 0 0 / 0.75);
+    scrollbar-color: #71717a #18181b;
+  }
+
+  .fractal-select option {
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.5rem;
+    color: #e4e4e7;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+
+  .fractal-select option:hover {
+    background-color: rgb(39 39 42 / 0.85);
+    color: #fafafa;
+  }
+
+  .fractal-select--mandelbrot option:checked {
+    background-color: rgb(56 189 248 / 0.2);
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .fractal-select--mandelbrot option::checkmark {
+    color: #38bdf8;
+  }
+
+  .fractal-select--julia option:checked {
+    background-color: rgb(251 191 36 / 0.2);
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .fractal-select--julia option::checkmark {
+    color: #fbbf24;
+  }
+
+  .fractal-select--favorites option:checked {
+    background-color: rgb(52 211 153 / 0.2);
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .fractal-select--favorites option::checkmark {
+    color: #34d399;
+  }
+}

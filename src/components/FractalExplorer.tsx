@@ -18,8 +18,10 @@ import { DEFAULT_PALETTE_INDEX } from '@/constants/palettes';
 import type { FractalRenderConfig } from '@/hooks/useWebGLFractal';
 import type {
   ComplexPoint,
+  FavoriteSpot,
   JuliaPreset,
   MandelbrotPreset,
+  SharedFractalState,
   ViewportState,
 } from '@/types/fractal';
 import {
@@ -33,10 +35,13 @@ import {
   MIN_SCALE,
 } from '@/utils/doubleSingle';
 import {
-  parseStateFromHash,
-  serializeStateToHash,
-  type SharedFractalState,
-} from '@/utils/urlHash';
+  buildDefaultFavoriteName,
+  createFavoriteId,
+  loadFavorites,
+  MAX_FAVORITES,
+  saveFavorites,
+} from '@/utils/favoritesStorage';
+import { parseStateFromHash, serializeStateToHash } from '@/utils/urlHash';
 import {
   type BoundaryWanderState,
   createBoundaryWanderState,
@@ -169,6 +174,14 @@ export default function FractalExplorer() {
   const [juliaHudExpanded, setJuliaHudExpanded] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
+  const [favorites, setFavorites] = useState<FavoriteSpot[]>([]);
+  const [selectedMandelbrotPresetId, setSelectedMandelbrotPresetId] = useState<string>('');
+  const [selectedJuliaPresetId, setSelectedJuliaPresetId] = useState<string>('');
+  const [selectedFavoriteId, setSelectedFavoriteId] = useState<string>('');
+  const selectedMandelbrotPresetIdRef = useRef<string>('');
+  const selectedJuliaPresetIdRef = useRef<string>('');
+  const selectedFavoriteIdRef = useRef<string>('');
+
   const mandelViewportRef = useRef<ViewportState>({ ...DEFAULT_MANDELBROT_VIEWPORT });
   const mandelDirtyRef = useRef<boolean>(true);
   const mandelConfigRef = useRef<FractalRenderConfig>({
@@ -229,6 +242,35 @@ export default function FractalExplorer() {
       presetAnimRafRef.current = 0;
     }
   }, []);
+
+  const updateSelectedMandelbrotPresetId = useCallback((id: string) => {
+    if (selectedMandelbrotPresetIdRef.current !== id) {
+      selectedMandelbrotPresetIdRef.current = id;
+      setSelectedMandelbrotPresetId(id);
+    }
+  }, []);
+
+  const updateSelectedJuliaPresetId = useCallback((id: string) => {
+    if (selectedJuliaPresetIdRef.current !== id) {
+      selectedJuliaPresetIdRef.current = id;
+      setSelectedJuliaPresetId(id);
+    }
+  }, []);
+
+  const updateSelectedFavoriteId = useCallback((id: string) => {
+    if (selectedFavoriteIdRef.current !== id) {
+      selectedFavoriteIdRef.current = id;
+      setSelectedFavoriteId(id);
+    }
+  }, []);
+
+  const clearSelectedMandelbrotPreset = useCallback(() => {
+    updateSelectedMandelbrotPresetId('');
+  }, [updateSelectedMandelbrotPresetId]);
+
+  const clearSelectedJuliaPreset = useCallback(() => {
+    updateSelectedJuliaPresetId('');
+  }, [updateSelectedJuliaPresetId]);
 
   const buildSharedState = useCallback((): SharedFractalState => {
     return {
@@ -357,21 +399,31 @@ export default function FractalExplorer() {
       juliaConfigRef.current.maxIter = getEffectiveIter(juliaViewportRef.current.scale);
       mandelDirtyRef.current = true;
       juliaDirtyRef.current = true;
+      clearSelectedMandelbrotPreset();
+      clearSelectedJuliaPreset();
+      updateSelectedFavoriteId('');
       window.requestAnimationFrame(() => {
         pinOverlayRef.current?.syncPosition();
       });
       syncHudNow();
     },
-    [getEffectiveIter, syncHudNow],
+    [
+      clearSelectedJuliaPreset,
+      clearSelectedMandelbrotPreset,
+      getEffectiveIter,
+      syncHudNow,
+      updateSelectedFavoriteId,
+    ],
   );
 
   const handleMandelViewportMutate = useCallback(() => {
+    clearSelectedMandelbrotPreset();
     mandelConfigRef.current.maxIter = getEffectiveIter(mandelViewportRef.current.scale);
     mandelDirtyRef.current = true;
     pinOverlayRef.current?.syncPosition();
     scheduleHudSync();
     scheduleHashSync();
-  }, [getEffectiveIter, scheduleHashSync, scheduleHudSync]);
+  }, [clearSelectedMandelbrotPreset, getEffectiveIter, scheduleHashSync, scheduleHudSync]);
 
   const handleJuliaViewportMutate = useCallback(() => {
     juliaConfigRef.current.maxIter = getEffectiveIter(juliaViewportRef.current.scale);
@@ -382,6 +434,7 @@ export default function FractalExplorer() {
 
   const handleJuliaCChange = useCallback(
     (nextC: ComplexPoint) => {
+      clearSelectedJuliaPreset();
       juliaCRef.current = nextC;
       juliaConfigRef.current.juliaC = nextC;
       juliaDirtyRef.current = true;
@@ -389,7 +442,7 @@ export default function FractalExplorer() {
       scheduleHudSync();
       scheduleHashSync();
     },
-    [scheduleHashSync, scheduleHudSync],
+    [clearSelectedJuliaPreset, scheduleHashSync, scheduleHudSync],
   );
 
   const animateMandelbrotTo = useCallback(
@@ -466,13 +519,20 @@ export default function FractalExplorer() {
 
   const handleResetMandelbrot = useCallback(() => {
     cancelPresetAnimation();
+    clearSelectedMandelbrotPreset();
     mandelViewportRef.current = { ...DEFAULT_MANDELBROT_VIEWPORT };
     mandelConfigRef.current.maxIter = getEffectiveIter(DEFAULT_MANDELBROT_VIEWPORT.scale);
     mandelDirtyRef.current = true;
     pinOverlayRef.current?.syncPosition();
     syncHudNow();
     scheduleHashSync();
-  }, [cancelPresetAnimation, getEffectiveIter, scheduleHashSync, syncHudNow]);
+  }, [
+    cancelPresetAnimation,
+    clearSelectedMandelbrotPreset,
+    getEffectiveIter,
+    scheduleHashSync,
+    syncHudNow,
+  ]);
 
   const handleResetJulia = useCallback(() => {
     juliaViewportRef.current = { ...DEFAULT_JULIA_VIEWPORT };
@@ -484,9 +544,11 @@ export default function FractalExplorer() {
 
   const handleSelectMandelbrotPreset = useCallback(
     (preset: MandelbrotPreset) => {
+      updateSelectedMandelbrotPresetId(preset.id);
+      updateSelectedFavoriteId('');
       animateMandelbrotTo(preset.viewport, 1000);
     },
-    [animateMandelbrotTo],
+    [animateMandelbrotTo, updateSelectedFavoriteId, updateSelectedMandelbrotPresetId],
   );
 
   const handleSelectJuliaPreset = useCallback(
@@ -495,6 +557,8 @@ export default function FractalExplorer() {
         autoWanderRef.current = false;
         setAutoWander(false);
       }
+      updateSelectedJuliaPresetId(preset.id);
+      updateSelectedFavoriteId('');
       juliaCRef.current = { ...preset.c };
       juliaConfigRef.current.juliaC = { ...preset.c };
       juliaViewportRef.current = { ...DEFAULT_JULIA_VIEWPORT };
@@ -508,7 +572,136 @@ export default function FractalExplorer() {
       syncHudNow();
       scheduleHashSync();
     },
-    [getEffectiveIter, scheduleHashSync, syncHudNow],
+    [
+      getEffectiveIter,
+      scheduleHashSync,
+      syncHudNow,
+      updateSelectedFavoriteId,
+      updateSelectedJuliaPresetId,
+    ],
+  );
+
+  const handleSaveFavorite = useCallback(
+    (rawName: string): boolean => {
+      const state = buildSharedState();
+      const trimmedName = rawName.trim();
+      const name = trimmedName || buildDefaultFavoriteName(state, favorites.length);
+
+      if (favorites.length >= MAX_FAVORITES) {
+        showToast(`お気に入りは最大${MAX_FAVORITES}件まで保存できます`, 'error');
+        return false;
+      }
+
+      const nextSpot: FavoriteSpot = {
+        id: createFavoriteId(),
+        name,
+        createdAt: Date.now(),
+        state,
+      };
+      const nextList = [nextSpot, ...favorites];
+
+      if (!saveFavorites(nextList)) {
+        showToast('お気に入りの保存に失敗しました', 'error');
+        return false;
+      }
+
+      setFavorites(nextList);
+      updateSelectedFavoriteId(nextSpot.id);
+      clearSelectedMandelbrotPreset();
+      clearSelectedJuliaPreset();
+      showToast(`お気に入り「${nextSpot.name}」を保存しました`);
+      return true;
+    },
+    [
+      buildSharedState,
+      clearSelectedJuliaPreset,
+      clearSelectedMandelbrotPreset,
+      favorites,
+      showToast,
+      updateSelectedFavoriteId,
+    ],
+  );
+
+  const handleSelectFavorite = useCallback(
+    (favorite: FavoriteSpot) => {
+      if (autoWanderRef.current) {
+        autoWanderRef.current = false;
+        setAutoWander(false);
+      }
+
+      const { state } = favorite;
+
+      juliaViewportRef.current = { ...state.juliaViewport };
+      juliaCRef.current = { ...state.juliaC };
+      juliaConfigRef.current.juliaC = { ...state.juliaC };
+
+      juliaVisibleRef.current = state.juliaVisible;
+      setJuliaVisible(state.juliaVisible);
+
+      syncPaletteRef.current = state.syncPalette;
+      setSyncPalette(state.syncPalette);
+
+      mandelbrotPaletteRef.current = state.mandelbrotPalette;
+      mandelConfigRef.current.paletteIndex = state.mandelbrotPalette;
+      setMandelbrotPalette(state.mandelbrotPalette);
+
+      const nextJuliaPalette = state.syncPalette ? state.mandelbrotPalette : state.juliaPalette;
+      juliaPaletteRef.current = nextJuliaPalette;
+      juliaConfigRef.current.paletteIndex = nextJuliaPalette;
+      setJuliaPalette(nextJuliaPalette);
+
+      autoIterRef.current = state.autoIter;
+      setAutoIter(state.autoIter);
+
+      manualMaxIterRef.current = state.manualMaxIter;
+      setManualMaxIter(state.manualMaxIter);
+
+      juliaConfigRef.current.maxIter = getEffectiveIter(juliaViewportRef.current.scale);
+      mandelDirtyRef.current = true;
+      juliaDirtyRef.current = true;
+
+      updateSelectedFavoriteId(favorite.id);
+      clearSelectedMandelbrotPreset();
+      clearSelectedJuliaPreset();
+
+      animateMandelbrotTo(state.mandelViewport, 900);
+      window.requestAnimationFrame(() => {
+        pinOverlayRef.current?.syncPosition();
+      });
+      syncHudNow();
+      scheduleHashSync();
+    },
+    [
+      animateMandelbrotTo,
+      clearSelectedJuliaPreset,
+      clearSelectedMandelbrotPreset,
+      getEffectiveIter,
+      scheduleHashSync,
+      syncHudNow,
+      updateSelectedFavoriteId,
+    ],
+  );
+
+  const handleDeleteFavorite = useCallback(
+    (id: string) => {
+      const target = favorites.find((item) => item.id === id);
+      if (!target) {
+        return;
+      }
+
+      const nextList = favorites.filter((item) => item.id !== id);
+      if (!saveFavorites(nextList)) {
+        showToast('お気に入りの削除に失敗しました', 'error');
+        return;
+      }
+
+      setFavorites(nextList);
+      if (selectedFavoriteIdRef.current === id) {
+        updateSelectedFavoriteId('');
+      }
+      showToast(`お気に入り「${target.name}」を削除しました`);
+    },
+    [favorites, showToast, updateSelectedFavoriteId],
   );
 
   const handleSelectMandelbrotPalette = useCallback(
@@ -622,10 +815,11 @@ export default function FractalExplorer() {
       hoverEnabledRef.current = false;
       setJuliaHoverMode(false);
     }
+    clearSelectedJuliaPreset();
     wanderStateRef.current = createBoundaryWanderState(juliaCRef.current);
     autoWanderRef.current = true;
     setAutoWander(true);
-  }, [stopAutoWander]);
+  }, [clearSelectedJuliaPreset, stopAutoWander]);
 
   const handleChangeWanderSpeed = useCallback((speed: number) => {
     wanderSpeedRef.current = speed;
@@ -665,6 +859,7 @@ export default function FractalExplorer() {
   const handleZoomByFactor = useCallback(
     (factor: number) => {
       cancelPresetAnimation();
+      clearSelectedMandelbrotPreset();
       const nextScale = clampScale(
         mandelViewportRef.current.scale * factor,
         MIN_SCALE,
@@ -680,7 +875,13 @@ export default function FractalExplorer() {
       syncHudNow();
       scheduleHashSync();
     },
-    [cancelPresetAnimation, getEffectiveIter, scheduleHashSync, syncHudNow],
+    [
+      cancelPresetAnimation,
+      clearSelectedMandelbrotPreset,
+      getEffectiveIter,
+      scheduleHashSync,
+      syncHudNow,
+    ],
   );
 
   const handleExportPng = useCallback(() => {
@@ -802,6 +1003,8 @@ export default function FractalExplorer() {
     if (window.innerWidth >= 1024) {
       setPanelOpen(true);
     }
+
+    setFavorites(loadFavorites());
 
     if (window.location.hash) {
       applyParsedHash(window.location.hash);
@@ -1116,8 +1319,15 @@ export default function FractalExplorer() {
         manualMaxIter={manualMaxIter}
         autoWander={autoWander}
         wanderSpeed={wanderSpeed}
+        favorites={favorites}
+        selectedMandelbrotPresetId={selectedMandelbrotPresetId}
+        selectedJuliaPresetId={selectedJuliaPresetId}
+        selectedFavoriteId={selectedFavoriteId}
         onSelectMandelbrotPreset={handleSelectMandelbrotPreset}
         onSelectJuliaPreset={handleSelectJuliaPreset}
+        onSaveFavorite={handleSaveFavorite}
+        onSelectFavorite={handleSelectFavorite}
+        onDeleteFavorite={handleDeleteFavorite}
         onToggleSyncPalette={handleToggleSyncPalette}
         onSelectMandelbrotPalette={handleSelectMandelbrotPalette}
         onSelectJuliaPalette={handleSelectJuliaPalette}

@@ -45,3 +45,22 @@ export interface JuliaPreset {
   subtitle: string;
   c: ComplexPoint;
 }
+
+export interface SharedFractalState {
+  mandelViewport: ViewportState;
+  juliaViewport: ViewportState;
+  juliaC: ComplexPoint;
+  juliaVisible: boolean;
+  mandelbrotPalette: number;
+  juliaPalette: number;
+  syncPalette: boolean;
+  autoIter: boolean;
+  manualMaxIter: number;
+}
+
+export interface FavoriteSpot {
+  id: string;
+  name: string;
+  createdAt: number;
+  state: SharedFractalState;
+}
